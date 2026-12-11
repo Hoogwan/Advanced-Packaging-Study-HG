@@ -6,7 +6,7 @@
   'use strict';
 
   const STACK = window.SYSTEM_STACK || {};
-  const APP = 'ai';
+  let APP = 'ai';
   const C = {
     slate: 0x2b323b, slate2: 0x3a434e, grey: 0x9aa3ab, light: 0xd6d3cc, floor: 0xeceae4,
     steel: 0xc7c3ba, copper: 0xb87333, blue: 0x3d7fa6, ret: 0xb5543c, gold: 0xc9a227,
@@ -28,30 +28,26 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ------------------------------------------------------------ page */
+  function appList() { return (window.SYSTEM_STACK_ORDER || Object.keys(STACK)).filter(k => STACK[k]); }
+
   function render() {
     root = document.getElementById('system-root');
     if (!root) return;
-    const app = STACK[APP];
-    levels = app ? app.levels : [];
-    const next = window.SYSTEM_STACK_NEXT || [];
-    const sources = window.SYSTEM_STACK_SOURCES || [];
+    levels = STACK[APP] ? STACK[APP].levels : [];
 
     root.innerHTML = `
       <header class="sy-head">
-        <div class="ov-kicker">System Stack · ${esc(app.name)}</div>
-        <h1 class="sy-title">From the data center down to <em>one electron</em>.</h1>
-        <p class="sy-lede">An application decides the whole stack. Descend from the hall to a single transistor, then follow one calculation of a Transformer all the way down to the electrons that carry it.</p>
-        <div class="sy-apps" role="list">
-          <span class="sy-app is-active" role="listitem">${esc(app.name)}</span>
-          ${next.map(n => `<span class="sy-app is-next" role="listitem">${esc(n)}<small>next</small></span>`).join('')}
+        <div class="ov-kicker sy-kicker"></div>
+        <h1 class="sy-title">From the system down to <em>one electron</em>.</h1>
+        <p class="sy-lede">An application decides the whole stack. Pick one, descend from the system to a single transistor, then follow one calculation all the way down to the electrons that carry it.</p>
+        <div class="sy-apps" role="tablist" aria-label="Application">
+          ${appList().map(k => `<button class="sy-app" role="tab" data-app="${k}">${esc(STACK[k].name)}</button>`).join('')}
         </div>
       </header>
 
       <section class="ov-section">
         <header class="ov-head"><span class="ov-head-n">01</span><h2>Descend the system</h2><span class="ov-head-note">Schematic, not to scale between levels</span></header>
-        <nav class="sy-crumbs" aria-label="Levels">
-          ${levels.map((l, i) => `<button class="sy-crumb" data-i="${i}"><b>${i + 1}</b><span>${esc(l.name)}</span></button>`).join('')}
-        </nav>
+        <nav class="sy-crumbs" aria-label="Levels"></nav>
         <div class="sy-descent">
           <div class="sy-stage">
             <canvas class="sy-canvas" aria-label="3D view of the current level"></canvas>
@@ -70,22 +66,44 @@
       </section>
 
       <section class="ov-section" id="sy-follow">
-        <header class="ov-head"><span class="ov-head-n">02</span><h2>Follow one calculation</h2><span class="ov-head-note">From a word in a Transformer to electrons in a transistor</span></header>
+        <header class="ov-head"><span class="ov-head-n">02</span><h2>Follow one calculation</h2><span class="ov-head-note sy-follow-note"></span></header>
         <div id="compute-steps-root"></div>
       </section>
 
       <section class="sy-sources">
         <h3>Sources</h3>
-        <ol>${sources.map(s => `<li><a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a></li>`).join('')}</ol>
-        <p>Drawings are simplified teaching sketches. Numbers in Step 1 are computed live from the small matrices shown.</p>
+        <ol></ol>
+        <p>Drawings are simplified teaching sketches. Numbers in the animations are computed live from the small examples shown.</p>
       </section>
     `;
 
-    root.querySelectorAll('.sy-crumb').forEach(b => b.addEventListener('click', () => go(+b.dataset.i)));
+    root.querySelectorAll('.sy-app').forEach(b => b.addEventListener('click', () => setApp(b.dataset.app)));
     root.querySelector('.sy-up').addEventListener('click', () => go(level - 1));
     root.querySelector('.sy-down').addEventListener('click', () => go(level + 1));
     root.querySelector('.sy-gate').addEventListener('click', () => { gateOn = !gateOn; updateGateBtn(); });
+    renderApp();
+  }
+
+  // Everything that changes with the application (the 3D canvas stays).
+  function renderApp() {
+    const app = STACK[APP];
+    levels = app.levels;
+    root.querySelector('.sy-kicker').textContent = `System Stack · ${app.name}`;
+    root.querySelectorAll('.sy-app').forEach(b => { const on = b.dataset.app === APP; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
+    root.querySelector('.sy-follow-note').textContent = app.follow || '';
+    root.querySelector('.sy-crumbs').innerHTML = levels.map((l, i) => `<button class="sy-crumb" data-i="${i}"><b>${i + 1}</b><span>${esc(l.name)}</span></button>`).join('');
+    root.querySelectorAll('.sy-crumb').forEach(b => b.addEventListener('click', () => go(+b.dataset.i)));
+    root.querySelector('.sy-sources ol').innerHTML = (app.sources || []).map(s => `<li><a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a></li>`).join('');
     renderInfo();
+  }
+
+  function setApp(id, silent) {
+    if (!STACK[id] || (id === APP && levels.length)) return;
+    APP = id; level = 0;
+    renderApp();
+    if (built) loadLevel(0);
+    if (window.ComputeSteps) window.ComputeSteps.setApp(id);
+    if (!silent) sync();
   }
 
   function renderInfo() {
@@ -102,7 +120,7 @@
     root.querySelector('.sy-down').disabled = level === levels.length - 1;
     root.querySelector('.sy-scale').innerHTML = `<span>Scale</span>${esc(L.scale)}`;
     const gate = root.querySelector('.sy-gate');
-    gate.hidden = L.id !== 'transistor';
+    gate.hidden = !L.gate;
     updateGateBtn();
 
     const stepNames = (window.ComputeSteps && window.ComputeSteps.names) || [];
@@ -175,7 +193,7 @@
   function loadLevel(i, instant) {
     if (cur) { scene.remove(cur.group); disposeGroup(cur.group); }
     const L = levels[i];
-    const b = BUILD[L.id];
+    const b = BUILD[L.build || L.id];
     cur = b();
     scene.add(cur.group);
     const v = cur.view;
@@ -332,7 +350,7 @@
   }
   // Red outline + pulse: this part leads to the next level.
   function target(mesh, rootObj) {
-    const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: C.red }));
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), new THREE.LineBasicMaterial({ color: C.red }));
     e.raycast = () => {};
     mesh.add(e);
     mesh.material = mesh.material.clone();
@@ -616,6 +634,7 @@
   // route: #/system/<app>/<level>[/step-<n>]
   function route(appId, levelId, step) {
     if (!root) render();
+    if (appId && appId !== APP && STACK[appId]) setApp(appId, true);
     const i = levels.findIndex(l => l.id === levelId);
     if (i >= 0 && i !== level) {
       if (built) { level = i; loadLevel(i); } else level = i;
@@ -623,6 +642,7 @@
     }
     const n = step ? parseInt(String(step).replace('step-', ''), 10) : 0;
     if (n && window.ComputeSteps) window.ComputeSteps.show(n, true);
+    else if (!n && window.ComputeSteps) window.ComputeSteps.reset();
   }
 
   function show() {
@@ -633,7 +653,9 @@
   }
   function hide() { running = false; }
 
-  window.SystemView = { show, hide, route, subpath, go, toStep };
+  window.SystemView = { show, hide, route, subpath, go, toStep, setApp, app: () => APP, levels: () => levels };
+  // geometry kit for the other applications' levels (js/system-builders-more.js)
+  window.StackKit = { C, mat, box, pipe, ball, target, level0, BUILD, gate: () => gateOn };
 
   // the router may already have shown this view (and built the page) before this runs
   const boot = () => { if (!root) render(); };

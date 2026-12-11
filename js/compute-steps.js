@@ -66,7 +66,7 @@
   const O = mul(A, V);
 
   /* ---------------- the five steps ---------------- */
-  const STEPS = [
+  const AI_STEPS = [
     {
       name: 'A Transformer pays attention',
       where: 'What the data center is computing',
@@ -593,6 +593,10 @@
   }
 
   /* ---------------- player ---------------- */
+  window.COMPUTE_STEPS = window.COMPUTE_STEPS || {};
+  window.COMPUTE_STEPS.ai = AI_STEPS;
+  let app = 'ai';
+  let STEPS = AI_STEPS;
   let root, stepIdx = 0, frameIdx = 0, tick = null, t0 = 0, raf = 0, playing = false, touched = false;
   const AUTO = 7000;
 
@@ -600,9 +604,7 @@
     root = document.getElementById('compute-steps-root');
     if (!root) return;
     root.innerHTML = `
-      <div class="cs-tabs" role="tablist">
-        ${STEPS.map((s, i) => `<button class="cs-tab" role="tab" data-i="${i}"><b>${i + 1}</b><span>${s.name}</span></button>`).join('')}
-      </div>
+      <div class="cs-tabs" role="tablist"></div>
       <div class="cs-body">
         <div class="cs-figure"><svg class="cs-svg" viewBox="0 0 760 400" role="img"></svg></div>
         <div class="cs-text">
@@ -618,19 +620,34 @@
           <button class="cs-up"></button>
         </div>
       </div>`;
-    root.querySelectorAll('.cs-tab').forEach(b => b.addEventListener('click', () => { setStep(+b.dataset.i, 0); userTouched(); }));
     root.querySelector('.cs-prev').addEventListener('click', () => { move(-1); userTouched(); });
     root.querySelector('.cs-next').addEventListener('click', () => { move(1); userTouched(); });
     root.querySelector('.cs-play').addEventListener('click', () => { playing = !playing; t0 = performance.now(); paintCtl(); });
     root.querySelector('.cs-up').addEventListener('click', () => {
       const lv = STEPS[stepIdx].level;
       if (window.SystemView) {
-        const list = (window.SYSTEM_STACK.ai.levels || []).map(l => l.id);
+        const list = (window.SYSTEM_STACK[app].levels || []).map(l => l.id);
         window.SystemView.go(list.indexOf(lv));
         const st = document.querySelector('.sy-descent');
         if (st) st.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
+    renderTabs();
+    setStep(0, 0);
+  }
+
+  function renderTabs() {
+    const tabs = root.querySelector('.cs-tabs');
+    tabs.innerHTML = STEPS.map((s, i) => `<button class="cs-tab" role="tab" data-i="${i}"><b>${i + 1}</b><span>${s.name}</span></button>`).join('');
+    tabs.querySelectorAll('.cs-tab').forEach(b => b.addEventListener('click', () => { setStep(+b.dataset.i, 0); userTouched(); }));
+  }
+
+  function setApp(id) {
+    const list = window.COMPUTE_STEPS[id];
+    if (!list || id === app) return;
+    app = id; STEPS = list; touched = false; playing = false;
+    if (!root) return;
+    renderTabs();
     setStep(0, 0);
   }
 
@@ -651,7 +668,7 @@
     root.querySelector('.cs-where').innerHTML = `<b>Step ${s + 1}</b> · ${st.where}`;
     root.querySelector('.cs-title').textContent = fr.title;
     root.querySelector('.cs-desc').textContent = fr.text;
-    const lv = (window.SYSTEM_STACK.ai.levels || []).find(l => l.id === st.level);
+    const lv = (window.SYSTEM_STACK[app].levels || []).find(l => l.id === st.level);
     root.querySelector('.cs-up').textContent = lv ? `↑ See it in 3D: ${lv.name}` : '';
     const dots = root.querySelector('.cs-dots');
     dots.innerHTML = st.frames.map((_, i) => `<button class="cs-dot${i === f ? ' is-active' : ''}" data-i="${i}" aria-label="Frame ${i + 1}"></button>`).join('');
@@ -679,15 +696,19 @@
   function loop(now) {
     raf = requestAnimationFrame(loop);
     if (!visible()) return;
-    const t = (now - t0) / 1000;
+    const t = Math.max(0, (now - t0) / 1000);   // rAF time can trail t0 by a frame
     if (tick) tick(t);
     if (playing && now - t0 > AUTO) move(1);
   }
 
   window.ComputeSteps = {
-    names: STEPS.map(s => s.name),
+    get names() { return STEPS.map(s => s.name); },
+    setApp,
+    reset() { touched = false; },
     show(n, silent) { if (!root) render(); if (n >= 1 && n <= STEPS.length) { setStep(n - 1, 0); touched = true; if (!silent && window.AppNav && window.AppNav.syncHash) window.AppNav.syncHash(); } },
     current() { return touched ? stepIdx + 1 : 0; },
+    // drawing kit for js/compute-steps-more.js
+    kit: { NS, K, el, tx, f2, fi, ease, clamp, matrix, paint, arrow, dot, at, mul, fetScene, inverterScene, chainScene },
     // for tests: the attention numbers actually shown
     _attention: { Q, K: Km, V, S, A, O }
   };
