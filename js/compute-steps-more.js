@@ -3,9 +3,9 @@
 // curves marked "illustrative" show shape only.
 (function () {
   'use strict';
-  const CS = window.ComputeSteps;
-  if (!CS || !CS.kit) return;
-  const { K, el, tx, arrow, dot, at, ease, clamp, fetScene, inverterScene } = CS.kit;
+  const KIT = window.ComputeKit;
+  if (!KIT) return;
+  const { K, el, tx, arrow, dot, at, ease, clamp, fetScene, inverterScene } = KIT;
   const STEPS = window.COMPUTE_STEPS;
 
   /* ---------- helpers ---------- */
@@ -253,6 +253,8 @@
       ]
     }
   ];
+
+  Object.assign(KIT, { plot, pl, pts, rect, line, sw, on, chain, cycleChain, PWM, pidSim, PID, HB });
 
   function trench2d(s, isOn) {
     const x0 = 200, w = 360;
@@ -616,6 +618,8 @@
       }
     };
   }
+
+  Object.assign(KIT, { trench2d, lossPlot, strike2d, sramScene: (s, k) => sramScene(s, k) });
 
   function sramScene(s, strike) {
     const inv = (x, y, flip) => {

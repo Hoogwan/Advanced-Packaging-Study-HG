@@ -100,9 +100,9 @@
   function setApp(id, silent) {
     if (!STACK[id] || (id === APP && levels.length)) return;
     APP = id; level = 0;
+    if (window.ComputeSteps) window.ComputeSteps.setApp(id);   // first, so the level panel finds this app's stages
     renderApp();
     if (built) loadLevel(0);
-    if (window.ComputeSteps) window.ComputeSteps.setApp(id);
     if (!silent) sync();
   }
 
@@ -123,7 +123,9 @@
     gate.hidden = !L.gate;
     updateGateBtn();
 
-    const stepNames = (window.ComputeSteps && window.ComputeSteps.names) || [];
+    const CSx = window.ComputeSteps;
+    const si = CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
+    const stName = si >= 0 ? CSx.names[si] : '';
     root.querySelector('.sy-info').innerHTML = `
       <div class="sy-info-n">Level ${level + 1} of ${levels.length}</div>
       <h3 class="sy-info-title">${esc(L.name)}</h3>
@@ -131,7 +133,7 @@
       <dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>
       <p class="sy-next">${esc(L.next)}</p>
       <div class="sy-actions">
-        ${L.step ? `<button class="sy-act sy-to-step" data-step="${L.step}"><b>Step ${L.step}</b>${esc(stepNames[L.step - 1] || 'Follow the calculation')} ↓</button>` : ''}
+        ${si >= 0 ? `<button class="sy-act sy-to-step" data-step="${si + 1}"><b>Journey stage ${si + 1}</b>${esc(stName)} ↓</button>` : ''}
         ${L.explorer ? `<a class="sy-act" href="#/explorer/${esc(L.explorer)}" data-pkg="${esc(L.explorer)}">Open the package in the 3D Explorer →</a>` : ''}
       </div>`;
     root.querySelectorAll('.sy-to-step').forEach(b => b.addEventListener('click', () => toStep(+b.dataset.step)));
@@ -148,7 +150,8 @@
   }
 
   function toStep(n) {
-    if (window.ComputeSteps) window.ComputeSteps.show(n);
+    if (typeof n === 'string' && window.ComputeSteps) n = window.ComputeSteps.indexOf(n) + 1;
+    if (window.ComputeSteps && n > 0) window.ComputeSteps.show(n);
     const el = document.getElementById('sy-follow');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     sync();
@@ -258,7 +261,7 @@
     if (o) {
       const r = renderer.domElement.getBoundingClientRect();
       tip.hidden = false;
-      tip.textContent = o.userData.step ? `Follow the data · Step ${o.userData.step}` : 'Zoom in';
+      tip.textContent = o.userData.step ? 'Follow the data ↓' : 'Zoom in';
       tip.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top + 12}px)`;
     } else tip.hidden = true;
   }
@@ -498,7 +501,7 @@
         const x = sx * 1.95;
         box(st, 0.95, 0.09, 1.0, 0x7d8794, x, 0.645, z);
         for (let k = 0; k < 8; k++) box(st, 0.95, 0.06, 1.0, k % 2 ? C.dram : C.dram2, x, 0.72 + k * 0.068, z);
-        st.children.forEach(m => { m.userData.step = 3; });
+        st.children.forEach(m => { m.userData.step = 'hbm'; });
         stacks.push(st);
       }));
       L.pick.push(target(die));

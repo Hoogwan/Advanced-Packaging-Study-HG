@@ -2252,7 +2252,7 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 .cs-ctl { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; }
 .cs-ctl > button { font-family: var(--sans); font-size: 13px; font-weight: 600; background: #fff; border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 12px; cursor: pointer; color: var(--ink); }
 .cs-ctl > button:hover { border-color: var(--ink); }
-.cs-play { margin-left: auto; }
+.cs-play { margin-left: auto; white-space: nowrap; }
 .cs-play.is-on { background: var(--slate); border-color: var(--slate) !important; color: #fff !important; }
 .cs-dots { display: flex; gap: 6px; }
 .cs-dot { width: 18px; height: 3px; border: none; border-radius: 2px; background: var(--border-strong); cursor: pointer; padding: 0; }
@@ -2279,4 +2279,44 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
   .cs-figure { overflow-x: auto; padding: 4px; }
   .cs-svg { min-width: 620px; }
   .sy-label span { font-size: 10.5px; padding: 1px 5px; }
+}
+
+/* ---------- Part 02 journeys ---------- */
+.jy-intro { font-size: 13.5px; color: var(--ink-mid); margin: 6px 0 12px; }
+.jy-intro b { color: var(--ink); font-weight: 700; }
+.jy-intro span { color: var(--signal); margin: 0 6px; }
+.jy-path { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 4px 0 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); scrollbar-width: thin; }
+.jy-arrow { align-self: center; color: var(--border-strong); padding: 0 4px; }
+.jy-stage { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px 8px; cursor: pointer; font-family: var(--sans); color: var(--ink-soft); min-width: 92px; text-align: left; }
+.jy-stage i { font-style: normal; font-size: 11px; line-height: 1; color: var(--ink-soft); }
+.jy-stage b { font-family: var(--serif); font-size: 16px; line-height: 1.1; }
+.jy-stage span { font-size: 12px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.jy-stage.is-bottom { border-style: dashed; }
+.jy-stage.is-bottom i { color: var(--signal); }
+.jy-stage.is-input i, .jy-stage.is-output i { color: var(--ink); }
+.jy-stage:hover { border-color: var(--ink); color: var(--ink); }
+.jy-stage.is-past { color: var(--ink-mid); }
+.jy-stage.is-active { border-color: var(--signal); color: var(--ink); box-shadow: inset 0 -3px 0 var(--signal); }
+.jy-stage.is-active b { color: var(--signal); }
+.jy-input:empty { display: none; }
+.jy-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--paper, #f6f5f0); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 4px 0 12px; font-size: 13px; font-weight: 600; }
+.jy-in span { width: 100%; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--signal); }
+.jy-in input[type=range] { flex: 1; accent-color: var(--signal); }
+.jy-in output { font-family: 'JetBrains Mono', monospace; min-width: 52px; text-align: right; }
+.jy-toggle { display: inline-flex !important; width: auto !important; align-items: center; gap: 8px; text-transform: none !important; letter-spacing: 0 !important; color: var(--ink) !important; font-size: 13px !important; }
+.jy-toggle input { width: 18px; height: 18px; accent-color: var(--signal); }
+.jy-toggle em { font-style: normal; font-weight: 700; }
+.jy-loc { margin: 6px 0 8px; }
+.jy-loc:empty { display: none; }
+.jy-loc-h { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+.jy-loc-box { border: 1px solid var(--border-strong); border-radius: 5px; padding: 4px 6px 6px; margin-top: 3px; background: #fff; }
+.jy-loc-box > span { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-mid); line-height: 1.3; }
+.jy-loc-box.is-here { border-color: var(--signal); background: #fdf0f0; }
+.jy-loc-box.is-here > span { color: var(--signal); }
+.jy-actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.jy-actions .sy-act { width: 100%; }
+.cs-desc { min-height: 0; }
+@media (max-width: 860px) {
+  .jy-stage { min-width: 78px; padding: 6px 8px; }
+  .jy-stage span { font-size: 11px; }
 }

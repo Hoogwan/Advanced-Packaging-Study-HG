@@ -1,0 +1,947 @@
+// Journeys for Part 02: input → down the stack → transistors → back up → output.
+// Every number shown is computed here (FP16 encoding, binary adds, Hamming code, PID, PWM);
+// curves marked "illustrative" show shape only.
+(function () {
+  'use strict';
+  const KIT = window.ComputeKit;
+  const LIB = window.COMPUTE_STEPS || {};
+  if (!KIT) return;
+  const { K, el, tx, arrow, dot, at, ease, clamp, fetScene, inverterScene, hbmScene, dramScene,
+    plot, pl, pts, rect, line, sw, on, chain, cycleChain, pidSim, trench2d, lossPlot, strike2d, sramScene } = KIT;
+  const AI = LIB.ai, EV = LIB.automotive, RB = LIB.robotics, SA = LIB.aerospace;
+  const frames = (lib, i, from, to) => lib[i].frames.slice(from || 0, to == null ? undefined : to);
+
+  /* ---------------- shared state + inputs ---------------- */
+  const S = window.JourneyState = { pedal: 0.4, target: 90, angle: 0, edac: true };
+  window.JOURNEY_INPUTS = {
+    pedal: {
+      label: 'Accelerator pedal',
+      html: s => `<input type="range" min="0" max="100" value="${Math.round(s.pedal * 100)}" class="jy-range"><output>${Math.round(s.pedal * 100)} %</output>`,
+      bind: (box, s, cb) => { const r = box.querySelector('input'), o = box.querySelector('output'); r.addEventListener('input', () => { s.pedal = r.value / 100; o.textContent = r.value + ' %'; cb(); }); }
+    },
+    target: {
+      label: 'Target elbow angle',
+      html: s => `<input type="range" min="10" max="150" value="${s.target}" class="jy-range"><output>${s.target}°</output>`,
+      bind: (box, s, cb) => { const r = box.querySelector('input'), o = box.querySelector('output'); r.addEventListener('input', () => { s.target = +r.value; o.textContent = r.value + '°'; cb(); }); }
+    },
+    edac: {
+      label: 'Error correction (EDAC)',
+      html: s => `<span class="jy-toggle"><input type="checkbox" ${s.edac ? 'checked' : ''}><em>${s.edac ? 'on' : 'off'}</em></span>`,
+      bind: (box, s, cb) => { const c = box.querySelector('input'), e = box.querySelector('em'); c.addEventListener('change', () => { s.edac = c.checked; e.textContent = c.checked ? 'on' : 'off'; cb(); }); }
+    }
+  };
+
+  /* ---------------- number helpers ---------------- */
+  const bin = (n, w) => (n >>> 0).toString(2).padStart(w, '0').slice(-w);
+  // IEEE 754 half precision, normal numbers
+  function fp16(x) {
+    const s = x < 0 ? 1 : 0; x = Math.abs(x);
+    let e = Math.floor(Math.log2(x)), m = Math.round((x / 2 ** e - 1) * 1024);
+    if (m === 1024) { m = 0; e++; }
+    const E = e + 15, word = (s << 15) | (E << 10) | m;
+    return { s, E, m, e, bits: bin(word, 16), hex: '0x' + word.toString(16).toUpperCase().padStart(4, '0'), value: (s ? -1 : 1) * 2 ** e * (1 + m / 1024) };
+  }
+  const W = 0.75, X = 1.25, C0 = 0.5;            // weight, activation, running sum
+  const FW = fp16(W), FX = fp16(X), FP = fp16(W * X);
+  const SUM = W * X + C0;
+
+  // ripple-carry add, LSB first, returns per-bit records
+  function ripple(a, b, w) {
+    let c = 0; const out = [];
+    for (let i = 0; i < w; i++) {
+      const A = (a >> i) & 1, B = (b >> i) & 1, x1 = A ^ B, s = x1 ^ c, co = (A & B) | (c & x1);
+      out.push({ i, A, B, cin: c, x1, s, cout: co }); c = co;
+    }
+    return { bits: out, sum: out.reduce((v, r) => v | (r.s << r.i), 0), carry: c };
+  }
+
+  // Hamming(7,4): positions 1..7 = p1 p2 d1 p4 d2 d3 d4
+  function hamming(d) {
+    const [d1, d2, d3, d4] = d;
+    const p1 = d1 ^ d2 ^ d4, p2 = d1 ^ d3 ^ d4, p4 = d2 ^ d3 ^ d4;
+    return [p1, p2, d1, p4, d2, d3, d4];
+  }
+  function syndrome(c) {
+    const s1 = c[0] ^ c[2] ^ c[4] ^ c[6], s2 = c[1] ^ c[2] ^ c[5] ^ c[6], s4 = c[3] ^ c[4] ^ c[5] ^ c[6];
+    return { s1, s2, s4, pos: s1 + 2 * s2 + 4 * s4 };
+  }
+  const PIXEL = 178;                              // 1011 0010
+  const NIB = [(PIXEL >> 7) & 1, (PIXEL >> 6) & 1, (PIXEL >> 5) & 1, (PIXEL >> 4) & 1];
+  const CODE = hamming(NIB);
+  const HIT = 5;                                  // position the particle flips (d2)
+  const BAD = CODE.slice(); BAD[HIT - 1] ^= 1;
+  const SYN = syndrome(BAD);
+  const FIXED = BAD.slice(); if (SYN.pos) FIXED[SYN.pos - 1] ^= 1;
+  const nibOf = c => [c[2], c[4], c[5], c[6]];
+  const pixelFrom = c => { const n = nibOf(c); return ((n[0] << 3 | n[1] << 2 | n[2] << 1 | n[3]) << 4) | (PIXEL & 15); };
+
+  // robot: joint encoder with 4,096 counts per turn (example)
+  const CPR = 4096;
+  const counts = deg => Math.round(deg / 360 * CPR);
+  // the angle the encoder reads at the moment we look: 30 % of the way into the move
+  const midAngle = () => S.angle === S.target ? S.angle : S.angle + (S.target - S.angle) * 0.3;
+
+  // EV example parameters (not a specific car)
+  const EVP = { Tmax: 300, kt: 0.75, mass: 1900, r: 0.34, gear: 9, CdA: 0.6, crr: 0.01 };
+  const modIdx = p => 0.15 + 0.8 * p;
+
+  /* ---------------- small drawing helpers ---------------- */
+  const g = (p, tr) => el('g', tr ? { transform: tr } : {}, p);
+  function bitBoxes(p, x, y, bits, o) {
+    o = o || {};
+    const w = o.w || 24, h = o.h || 30, gap = o.gap || 3;
+    return bits.split('').map((b, i) => {
+      const r = rect(p, x + i * (w + gap) + (o.groups ? o.groups.filter(k => i >= k).length * 8 : 0), y, w, h, { rx: 2, fill: '#fff' });
+      const t = tx(p, +r.getAttribute('x') + w / 2, y + h / 2 + 5, b, { anchor: 'middle', mono: true, size: o.size || 14, weight: 700 });
+      return { r, t, b };
+    });
+  }
+  function laptop(p, x, y, w) {
+    const h = w * 0.62;
+    rect(p, x, y, w, h, { rx: 6, fill: '#fff' });
+    rect(p, x + 8, y + 8, w - 16, h - 16, { rx: 2, fill: K.paper, stroke: K.line });
+    el('path', { d: `M${x - 14},${y + h + 12} H${x + w + 14} L${x + w},${y + h} H${x} Z`, fill: '#e2e0da', stroke: K.ink, 'stroke-width': 1.2 }, p);
+    return { x: x + 14, y: y + 14, w: w - 28, h: h - 28 };
+  }
+  function building(p, x, y, w, h, label) {
+    rect(p, x, y, w, h, { rx: 2, fill: '#fff' });
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) rect(p, x + 10 + j * (w - 20) / 4, y + 16 + i * 22, (w - 20) / 4 - 6, 12, { rx: 1, fill: K.slate, stroke: 'none' });
+    tx(p, x + w / 2, y + h + 16, label, { anchor: 'middle', size: 12, weight: 600 });
+  }
+  function mac(p, x, y, labels) {
+    const bx = (bx0, by0, w, h, l) => { rect(p, bx0, by0, w, h); tx(p, bx0 + w / 2, by0 + h / 2 + 6, l, { anchor: 'middle', serif: true, weight: 700, size: 18 }); };
+    bx(x + 120, y + 40, 60, 60, '×'); bx(x + 260, y + 40, 60, 60, '+');
+    const ta = tx(p, x, y + 40, labels[0], { mono: true, size: 15 }), tb = tx(p, x, y + 110, labels[1], { mono: true, size: 15 });
+    el('path', { d: `M${x + 70},${y + 35} H${x + 100} V${y + 60} H${x + 120}`, fill: 'none', stroke: K.mid, 'stroke-width': 1.4 }, p);
+    el('path', { d: `M${x + 70},${y + 105} H${x + 100} V${y + 80} H${x + 120}`, fill: 'none', stroke: K.mid, 'stroke-width': 1.4 }, p);
+    arrow(p, x + 180, y + 70, x + 260, y + 70, K.mid, 1.4);
+    const tp = tx(p, x + 220, y + 62, '', { anchor: 'middle', mono: true, size: 13, fill: K.red });
+    tx(p, x + 290, y + 150, labels[2], { anchor: 'middle', mono: true, size: 13 });
+    arrow(p, x + 290, y + 140, x + 290, y + 102, K.mid, 1.4);
+    arrow(p, x + 320, y + 70, x + 400, y + 70, K.mid, 1.4);
+    const to = tx(p, x + 410, y + 76, '', { mono: true, size: 17, weight: 700, fill: K.red });
+    return { ta, tb, tp, to };
+  }
+
+  /* ===================================================================== AI ===== */
+  const TOKENS = ['What', ' is', ' HB', 'M', '?'];
+  const ANSWER = ['HBM', ' is', ' DRAM', ' stacked', ' in', ' layers', ' right', ' next', ' to', ' the', ' processor,', ' so', ' data', ' travels', ' over', ' short,', ' very', ' wide', ' connections.'];
+  const VOCAB = [['HBM', 2.1], ['High', 1.3], ['It', 0.9], ['The', 0.6], ['DRAM', -0.4]];
+
+  function aiPrompt(s) {
+    const L = laptop(s, 220, 40, 320);
+    const typed = tx(s, L.x + 12, L.y + 40, '', { size: 16 });
+    tx(s, L.x + 12, L.y + 18, 'You', { size: 11, fill: K.soft, weight: 600 });
+    const caret = el('rect', { width: 2, height: 18, fill: K.red }, s);
+    const chips = TOKENS.map((t, i) => { const gg = g(s); const x = 160 + i * 92; rect(gg, x, 300, 84, 34, { rx: 17 }); tx(gg, x + 42, 322, JSON.stringify(t), { anchor: 'middle', mono: true, size: 12.5 }); gg.setAttribute('opacity', 0); return gg; });
+    tx(s, 380, 366, 'tokens (illustrative split — real tokenizers differ)', { anchor: 'middle', size: 11.5, fill: K.soft });
+    const full = TOKENS.join('');
+    return t => {
+      const n = Math.min(full.length, Math.floor(t * 9));
+      typed.textContent = full.slice(0, n);
+      caret.setAttribute('x', L.x + 14 + typed.getComputedTextLength()); caret.setAttribute('y', L.y + 25);
+      caret.setAttribute('opacity', Math.floor(t * 2) % 2 ? 0 : 1);
+      chips.forEach((c, i) => c.setAttribute('opacity', clamp((t - 1.8 - i * 0.25) * 3, 0, 1)));
+    };
+  }
+
+  function aiNetwork(s, S, back) {
+    laptop(s, 30, 150, 140);
+    rect(s, 230, 190, 70, 40); tx(s, 265, 215, 'router', { anchor: 'middle', size: 12 });
+    building(s, 590, 140, 140, 110, 'data center');
+    line(s, 180, 210, 230, 210, K.mid);
+    el('path', { d: 'M300,210 C380,150 460,270 590,200', fill: 'none', stroke: K.blue, 'stroke-width': 3, opacity: 0.35 }, s);
+    tx(s, 445, 175, 'optical fiber — bits as pulses of light', { anchor: 'middle', size: 12, fill: K.blue });
+    const pk = []; for (let i = 0; i < 10; i++) pk.push(el('rect', { width: 10, height: 6, rx: 2, fill: K.red }, s));
+    const bez = u => { const p0 = [300, 210], p1 = [380, 150], p2 = [460, 270], p3 = [590, 200]; const m = 1 - u; return [m * m * m * p0[0] + 3 * m * m * u * p1[0] + 3 * m * u * u * p2[0] + u * u * u * p3[0], m * m * m * p0[1] + 3 * m * m * u * p1[1] + 3 * m * u * u * p2[1] + u * u * u * p3[1]]; };
+    tx(s, 380, 330, back ? 'the answer returns the same way, token by token' : 'your tokens travel as packets', { anchor: 'middle', size: 13, fill: K.mid });
+    return t => pk.forEach((r, i) => { let u = (t * 0.35 + i / 10) % 1; if (back) u = 1 - u; const [x, y] = bez(u); r.setAttribute('x', x - 5); r.setAttribute('y', y - 3); });
+  }
+
+  function aiDatacenter(s) {
+    rect(s, 40, 170, 110, 56); tx(s, 95, 195, 'load', { anchor: 'middle', size: 12, weight: 600 }); tx(s, 95, 211, 'balancer', { anchor: 'middle', size: 12, weight: 600 });
+    const racks = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) racks.push(rect(s, 200 + c * 40, 110 + r * 70, 30, 50, { rx: 2, fill: K.slate, stroke: 'none' }));
+    const tgt = racks[8];
+    rect(s, 520, 120, 200, 170, { fill: '#fff' }); tx(s, 620, 112, 'one compute tray', { anchor: 'middle', size: 12, weight: 600 });
+    const gpus = [0, 1, 2, 3].map(i => rect(s, 540 + (i % 2) * 90, 140 + Math.floor(i / 2) * 70, 70, 50, { fill: '#fff' }));
+    gpus.forEach((b, i) => tx(s, +b.getAttribute('x') + 35, +b.getAttribute('y') + 30, 'GPU', { anchor: 'middle', size: 11 }));
+    rect(s, 610, 262, 60, 22); tx(s, 640, 277, 'CPU', { anchor: 'middle', size: 10.5 });
+    const p = dot(s, 6, K.red);
+    const path = [[150, 198], [205 + 2 * 40 + 15, 198], [295, 160], [520, 200], [640, 273], [575, 165]];
+    const seg = u => { const n = path.length - 1, q = Math.min(n - 1e-6, u * n), j = Math.floor(q), f = q - j; return [path[j][0] + (path[j + 1][0] - path[j][0]) * f, path[j][1] + (path[j + 1][1] - path[j][1]) * f]; };
+    tx(s, 380, 360, 'the request lands on a server; its CPU hands the tokens to a GPU', { anchor: 'middle', size: 13, fill: K.mid });
+    return t => { const u = (t * 0.22) % 1; const [x, y] = seg(u); at(p, x, y); tgt.setAttribute('fill', u > 0.2 ? K.red : K.slate); on(gpus[0], u > 0.85); };
+  }
+
+  function aiEmbed(s) {
+    tx(s, 60, 50, 'embedding table (in HBM)', { size: 12, weight: 600 });
+    const rows = [];
+    for (let i = 0; i < 9; i++) rows.push(rect(s, 60, 60 + i * 30, 200, 24, { rx: 1, fill: '#fff' }));
+    const hit = [1, 3, 4, 6, 7];
+    tx(s, 160, 345, 'one row of numbers per token', { anchor: 'middle', size: 11.5, fill: K.soft });
+    const layers = [];
+    for (let i = 0; i < 6; i++) { layers.push(rect(s, 420, 300 - i * 44, 220, 34)); tx(s, 530, 322 - i * 44, i === 5 ? 'layer N' : i === 4 ? '⋮' : `layer ${i + 1}`, { anchor: 'middle', size: 12 }); }
+    arrow(s, 268, 200, 410, 300, K.mid, 1.4);
+    tx(s, 650, 200, 'attention', { size: 12, fill: K.mid }); tx(s, 650, 218, '+ feed-forward', { size: 12, fill: K.mid }); tx(s, 650, 236, '= matrix multiplies', { size: 12, fill: K.red });
+    return t => {
+      const k = Math.floor(t / 0.5) % hit.length;
+      rows.forEach((r, i) => on(r, i === hit[k]));
+      const L = Math.floor(t / 0.45) % 6;
+      layers.forEach((r, i) => on(r, i === L));
+    };
+  }
+
+  function aiHBMstage(s) {
+    const tick = hbmScene(s, 2);
+    rect(s, 470, 30, 270, 64, { fill: '#fff' });
+    tx(s, 482, 52, `one weight: ${W}`, { size: 13, weight: 600 });
+    tx(s, 482, 74, `FP16 ${FW.hex} = ${FW.bits.slice(0, 1)} ${FW.bits.slice(1, 6)} ${FW.bits.slice(6)}`, { mono: true, size: 11.5, fill: K.red });
+    return tick;
+  }
+
+  function aiTensor(s) {
+    const m = mac(s, 60, 90, [`x = ${X}`, `w = ${W}`, `sum = ${C0}`]);
+    tx(s, 60, 60, 'one multiply-accumulate inside a tensor core', { size: 13, weight: 600 });
+    tx(s, 60, 300, `${X} × ${W} = ${W * X}, then + ${C0} = ${SUM}`, { mono: true, size: 14 });
+    tx(s, 60, 326, 'A real model does this for every weight, every token — billions of times.', { size: 12.5, fill: K.soft });
+    const tiles = []; for (let i = 0; i < 24; i++) tiles.push(rect(s, 560 + (i % 6) * 28, 230 + Math.floor(i / 6) * 28, 22, 22, { rx: 2 }));
+    tx(s, 560, 222, 'many units, in parallel', { size: 11, fill: K.soft });
+    return t => {
+      m.tp.textContent = t > 1 ? String(W * X) : '';
+      m.to.textContent = t > 2 ? String(SUM) : '';
+      tiles.forEach((r, i) => on(r, ((t * 2 + i * 0.37) % 1) < 0.5));
+    };
+  }
+
+  function aiBottom(s) {
+    const top = chain(s, ['multiply', 'adders', 'full adder', 'NAND gates', 'transistors'], 30);
+    const gg = g(s, 'translate(110,100) scale(0.72)');
+    const f = fetScene(gg, true);
+    return t => { cycleChain(top, t, 0.6); f(t); };
+  }
+
+  function aiNext(s) {
+    const layers = [];
+    for (let i = 0; i < 5; i++) layers.push(rect(s, 50, 300 - i * 50, 170, 38));
+    tx(s, 135, 76, 'last layer', { anchor: 'middle', size: 12, weight: 600 });
+    arrow(s, 225, 120, 300, 160, K.mid, 1.4);
+    const logits = VOCAB.map(v => v[1]), mx = Math.max(...logits), ex = logits.map(v => Math.exp(v - mx)), sm = ex.reduce((a, b) => a + b, 0), pr = ex.map(v => v / sm);
+    tx(s, 320, 60, 'score for each possible next token → softmax → probability', { size: 12.5, fill: K.mid });
+    const bars = VOCAB.map(([w], i) => {
+      tx(s, 400, 110 + i * 46, `"${w}"`, { anchor: 'end', mono: true, size: 13 });
+      tx(s, 412, 110 + i * 46, VOCAB[i][1].toFixed(1), { mono: true, size: 12, fill: K.soft });
+      const r = el('rect', { x: 450, y: 95 + i * 46, width: 0, height: 22, fill: i === 0 ? K.red : K.si }, s);
+      const l = tx(s, 456, 111 + i * 46, '', { mono: true, size: 12 });
+      return { r, l, p: pr[i] };
+    });
+    tx(s, 320, 340, `picked: "${VOCAB[0][0]}" — the first word of the answer`, { size: 12.5, fill: K.red, weight: 600 });
+    tx(s, 320, 362, 'example scores over 5 tokens; a real model scores every token in its vocabulary', { size: 11.5, fill: K.soft });
+    return t => {
+      layers.forEach((r, i) => on(r, Math.floor(t / 0.35) % 6 === i));
+      const k = ease(clamp((t - 1) / 1.2, 0, 1));
+      bars.forEach(b => { b.r.setAttribute('width', b.p * 250 * k); b.l.setAttribute('x', 456 + b.p * 250 * k); b.l.textContent = k > 0.9 ? (b.p * 100).toFixed(0) + '%' : ''; });
+    };
+  }
+
+  function aiStream(s) {
+    const L = laptop(s, 180, 30, 400);
+    tx(s, L.x + 12, L.y + 18, 'You: ' + TOKENS.join(''), { size: 12, fill: K.soft });
+    tx(s, L.x + 12, L.y + 44, 'Answer (example):', { size: 11, fill: K.soft, weight: 600 });
+    const lines = [tx(s, L.x + 12, L.y + 68, '', { size: 15 }), tx(s, L.x + 12, L.y + 90, '', { size: 15 }), tx(s, L.x + 12, L.y + 112, '', { size: 15 })];
+    const per = [7, 13, 19];
+    tx(s, 380, 340, 'each new token repeats the whole trip through every layer, then is sent back', { anchor: 'middle', size: 12.5, fill: K.mid });
+    const tokN = tx(s, 380, 364, '', { anchor: 'middle', mono: true, size: 12, fill: K.red });
+    return t => {
+      const n = Math.min(ANSWER.length, Math.floor(t * 3));
+      let start = 0;
+      lines.forEach((ln, i) => { ln.textContent = ANSWER.slice(start, Math.min(n, per[i])).join(''); start = per[i]; });
+      tokN.textContent = `tokens generated: ${n}`;
+    };
+  }
+
+  // ---- AI deep-dive frames (concrete) ----
+  function fp16Frame(s) {
+    tx(s, 380, 50, `The weight ${W} stored as 16 bits (FP16)`, { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    const bx = bitBoxes(s, 120, 100, FW.bits, { groups: [1, 6], w: 26 });
+    tx(s, 133, 152, 'sign', { anchor: 'middle', size: 11, fill: K.soft });
+    tx(s, 230, 152, 'exponent (5 bits)', { anchor: 'middle', size: 11, fill: K.soft });
+    tx(s, 490, 152, 'fraction (10 bits)', { anchor: 'middle', size: 11, fill: K.soft });
+    const l1 = tx(s, 380, 210, `value = (−1)^${FW.s} × 2^(${FW.E} − 15) × (1 + ${FW.m}/1024)`, { anchor: 'middle', mono: true, size: 14 });
+    const l2 = tx(s, 380, 240, `      = 1 × 2^${FW.e} × ${1 + FW.m / 1024}  =  ${FW.value}`, { anchor: 'middle', mono: true, size: 14, fill: K.red });
+    tx(s, 380, 290, `exponent ${bin(FW.E, 5)} = ${FW.E}  ·  fraction ${bin(FW.m, 10)} = ${FW.m}  ·  hex ${FW.hex}`, { anchor: 'middle', mono: true, size: 12, fill: K.mid });
+    tx(s, 380, 340, 'Each of these 16 bits is one DRAM cell: charged = 1, empty = 0.', { anchor: 'middle', size: 13 });
+    return t => { bx.forEach((b, i) => b.r.setAttribute('fill', t * 8 > i ? (b.b === '1' ? '#fde6e7' : '#fff') : K.paper)); l1.setAttribute('opacity', t > 2 ? 1 : 0); l2.setAttribute('opacity', t > 2.6 ? 1 : 0); };
+  }
+
+  function dram16(s) {
+    const x0 = 90, dx = 37, yW = 90;
+    const wl = line(s, 60, yW, 700, yW, K.soft, 2);
+    tx(s, 56, yW + 4, 'wordline', { anchor: 'end', size: 11, fill: K.mid });
+    const cells = FW.bits.split('').map((b, i) => {
+      const x = x0 + i * dx;
+      line(s, x, 60, x, 300, K.line, 1.5);
+      const c = rect(s, x - 11, 130, 22, 30, { rx: 2, fill: b === '1' ? '#f1b8bb' : '#fff' });
+      line(s, x, yW, x, 130, K.ink, 1);
+      const sa = rect(s, x - 14, 270, 28, 26, { rx: 2 });
+      const out = tx(s, x, 330, '', { anchor: 'middle', mono: true, size: 15, weight: 700 });
+      tx(s, x, 176, b === '1' ? '+' : '', { anchor: 'middle', size: 13, fill: K.red, weight: 700 });
+      return { c, sa, out, b };
+    });
+    tx(s, 40, 288, 'sense', { size: 10.5, fill: K.soft }); tx(s, 40, 300, 'amps', { size: 10.5, fill: K.soft });
+    tx(s, 40, 150, 'cells', { size: 10.5, fill: K.soft });
+    const res = tx(s, 380, 370, '', { anchor: 'middle', mono: true, size: 14, fill: K.red });
+    return t => {
+      const open = t > 0.8, sensed = Math.floor((t - 1.4) * 10);
+      wl.setAttribute('stroke', open ? K.red : K.soft); wl.setAttribute('stroke-width', open ? 3.5 : 2);
+      cells.forEach((c, i) => { const done = i < sensed; on(c.sa, done); c.out.textContent = done ? c.b : ''; });
+      res.textContent = sensed >= 16 ? `read: ${FW.bits.slice(0, 4)} ${FW.bits.slice(4, 8)} ${FW.bits.slice(8, 12)} ${FW.bits.slice(12)} = ${FW.hex} = ${W}` : '';
+    };
+  }
+
+  function senseAmp(s, latched) {
+    const BL = 120, BLB = 640;
+    const vBL = latched ? 'VDD' : 'VDD/2 + δ', vBLB = latched ? '0' : 'VDD/2';
+    line(s, BL, 60, BL, 340, latched ? K.red : '#9a6b6f', 3); line(s, BLB, 60, BLB, 340, latched ? K.ink : K.soft, 3);
+    tx(s, BL, 50, `bitline: ${vBL}`, { anchor: 'middle', size: 12, weight: 600, fill: latched ? K.red : K.ink });
+    tx(s, BLB, 50, `reference: ${vBLB}`, { anchor: 'middle', size: 12, weight: 600 });
+    line(s, 250, 90, 510, 90, K.ink, 2); tx(s, 380, 82, 'SAP (to VDD when enabled)', { anchor: 'middle', size: 11, fill: K.mid });
+    line(s, 250, 310, 510, 310, K.ink, 2); tx(s, 380, 330, 'SAN (to ground when enabled)', { anchor: 'middle', size: 11, fill: K.mid });
+    const tr = (x, y, name, gate, onNow) => { const r = rect(s, x - 34, y - 22, 68, 44, { fill: onNow ? '#fde6e7' : '#fff', stroke: onNow ? K.red : K.ink }); tx(s, x, y - 2, name, { anchor: 'middle', size: 12.5, weight: 700 }); tx(s, x, y + 14, `gate ← ${gate}`, { anchor: 'middle', size: 10.5, fill: K.mid }); return r; };
+    // inverter 1: input BL, output = reference node.  inverter 2: input reference, output = BL.
+    const P1 = tr(310, 150, 'P1 (p)', 'BL', false), N1 = tr(310, 250, 'N1 (n)', 'BL', latched);
+    const P2 = tr(450, 150, 'P2 (p)', 'ref', latched), N2 = tr(450, 250, 'N2 (n)', 'ref', false);
+    line(s, 310, 90, 310, 128); line(s, 310, 172, 310, 228); line(s, 310, 272, 310, 310);
+    line(s, 450, 90, 450, 128); line(s, 450, 172, 450, 228); line(s, 450, 272, 450, 310);
+    el('path', { d: `M310,200 H560 V200 H${BLB}`, fill: 'none', stroke: K.mid, 'stroke-width': 1.3 }, s);
+    el('path', { d: `M450,212 H200 H${BL}`, fill: 'none', stroke: K.mid, 'stroke-width': 1.3, 'stroke-dasharray': '4 3' }, s);
+    tx(s, 560, 194, 'drives reference', { size: 10.5, fill: K.soft }); tx(s, 160, 228, 'drives bitline', { size: 10.5, fill: K.soft });
+    const note = tx(s, 380, 376, latched ? 'N1 pulls the reference down → P2 turns on and pulls the bitline up: the latch locks in a 1' : 'two cross-coupled inverters, still off: they only see a tiny difference δ', { anchor: 'middle', size: 12, fill: latched ? K.red : K.mid });
+    void P1; void N2; void note;
+    return t => { if (latched) [N1, P2].forEach(r => r.setAttribute('stroke-width', 1.4 + (Math.sin(t * 5) > 0 ? 1.2 : 0))); };
+  }
+
+  function fpJobs(s) {
+    tx(s, 380, 44, `${X} × ${W} in FP16: three separate jobs`, { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    const rows = [
+      ['sign', `${FX.s} XOR ${FW.s}`, `${FX.s ^ FW.s}`, 'one XOR gate'],
+      ['exponent', `${bin(FX.E, 5)} + ${bin(FW.E, 5)} − 01111`, `${bin(FX.E + FW.E - 15, 5)}`, 'add, then remove one bias (15)'],
+      ['fraction', `1.${bin(FX.m, 10)} × 1.${bin(FW.m, 10)}`, `1.${bin(FP.m, 10)}`, 'shift-and-add multiplier']
+    ];
+    const rr = rows.map((r, i) => {
+      const y = 100 + i * 82;
+      const b = rect(s, 40, y - 30, 680, 64, { fill: '#fff' });
+      tx(s, 60, y - 4, r[0], { size: 13, weight: 700 });
+      tx(s, 60, y + 18, r[3], { size: 11, fill: K.soft });
+      tx(s, 200, y + 6, r[1], { mono: true, size: 13 });
+      tx(s, 545, y + 6, '= ' + r[2], { mono: true, size: 14, fill: K.red, weight: 700 });
+      return b;
+    });
+    tx(s, 380, 370, `result: ${FP.bits.slice(0, 1)} ${FP.bits.slice(1, 6)} ${FP.bits.slice(6)} = ${FP.hex} = ${FP.value}`, { anchor: 'middle', mono: true, size: 14, fill: K.red });
+    return t => rr.forEach((b, i) => on(b, Math.floor(t / 1.2) % 3 === i));
+  }
+
+  function fpMant(s) {
+    const A = 1024 + FX.m, B = 1024 + FW.m;         // 11-bit significands
+    const fmt = v => { const b = bin(v, 22); return b.slice(0, 2) + '.' + b.slice(2); }; // value / 2^20
+    tx(s, 380, 44, 'Fraction multiply: shift and add', { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    tx(s, 140, 84, `multiplicand  1.${bin(FX.m, 10)}  (= ${1 + FX.m / 1024})`, { mono: true, size: 13 });
+    tx(s, 140, 106, `multiplier    1.${bin(FW.m, 10)}  (= ${1 + FW.m / 1024})`, { mono: true, size: 13 });
+    const ones = []; for (let k = 10; k >= 0; k--) if ((B >> k) & 1) ones.push(k);
+    const rowsT = ones.map((k, i) => tx(s, 140, 150 + i * 26, `${fmt(A << k)}   multiplier bit 2^${k - 10} is 1`, { mono: true, size: 13 }));
+    const yS = 150 + ones.length * 26 + 6;
+    line(s, 140, yS, 460, yS, K.ink, 1.2);
+    const prod = A * B;
+    const sumT = tx(s, 140, yS + 24, `${fmt(prod)}   = ${prod / 2 ** 20}`, { mono: true, size: 13.5, fill: K.red, weight: 700 });
+    tx(s, 140, yS + 60, `already between 1 and 2 → no shift; keep 10 fraction bits: ${bin(FP.m, 10)}`, { size: 12.5, fill: K.mid });
+    tx(s, 140, yS + 84, 'Each row is the multiplicand shifted; the rows are summed by adders (next).', { size: 12.5, fill: K.mid });
+    return t => { rowsT.forEach((r, i) => r.setAttribute('opacity', t > 0.6 + i * 0.7 ? 1 : 0.1)); sumT.setAttribute('opacity', t > 0.8 + rowsT.length * 0.7 ? 1 : 0); };
+  }
+
+  function accFrame(s) {
+    tx(s, 380, 44, 'Accumulate: D = A × B + C', { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    const m = mac(s, 120, 90, [`${X}`, `${W}`, `C = ${C0}`]);
+    tx(s, 380, 300, `${FP.value} + ${C0} = ${SUM}`, { anchor: 'middle', mono: true, size: 16, fill: K.red });
+    tx(s, 380, 330, 'The tensor core keeps the running sum at higher precision (FP32), then the next product is added.', { anchor: 'middle', size: 12.5, fill: K.mid });
+    return t => { m.tp.textContent = t > 0.8 ? String(FP.value) : ''; m.to.textContent = t > 1.6 ? String(SUM) : ''; };
+  }
+
+  function rippleFrame(s) {
+    const a = FX.E, b = FW.E, R = ripple(a, b, 5);
+    tx(s, 380, 40, `Adding the exponents bit by bit: ${bin(a, 5)} + ${bin(b, 5)}`, { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    // columns, MSB on the left
+    const cx = i => 520 - i * 54;
+    const cols = R.bits.map(r => {
+      const x = cx(r.i);
+      tx(s, x, 92, String(r.A), { anchor: 'middle', mono: true, size: 16 });
+      tx(s, x, 118, String(r.B), { anchor: 'middle', mono: true, size: 16 });
+      const c = tx(s, x, 70, '', { anchor: 'middle', mono: true, size: 12, fill: K.teal });
+      const sm = tx(s, x, 156, '', { anchor: 'middle', mono: true, size: 17, weight: 700, fill: K.red });
+      const hl = el('rect', { x: x - 20, y: 52, width: 40, height: 116, rx: 4, fill: 'none', stroke: K.red, 'stroke-width': 0 }, s);
+      return { r, c, sm, hl };
+    });
+    tx(s, 270, 92, 'A', { mono: true, size: 14, fill: K.soft }); tx(s, 270, 118, 'B', { mono: true, size: 14, fill: K.soft }); tx(s, 250, 70, 'carry', { size: 11, fill: K.teal });
+    line(s, 290, 130, 560, 130, K.ink, 1.2);
+    // one full adder, gate level
+    const fx = 120, fy = 210;
+    const gate = (x, y, n) => { const r = rect(s, x, y, 70, 40); tx(s, x + 35, y + 25, n, { anchor: 'middle', size: 12, weight: 700 }); return r; };
+    const wire = d => el('path', { d, fill: 'none', stroke: K.mid, 'stroke-width': 1.3 }, s);
+    wire(`M${fx + 40},${fy + 12} H${fx + 90} M${fx + 40},${fy + 32} H${fx + 70} V${fy + 30} H${fx + 90}`);
+    wire(`M${fx + 60},${fy + 12} V${fy + 92} H${fx + 90} M${fx + 70},${fy + 32} V${fy + 108} H${fx + 90}`);
+    wire(`M${fx + 160},${fy + 20} H${fx + 230} M${fx + 195},${fy + 20} V${fy + 92} H${fx + 230}`);
+    wire(`M${fx + 215},${fy - 6} V${fy + 30} H${fx + 230} M${fx + 215},${fy + 30} V${fy + 108} H${fx + 230}`);
+    wire(`M${fx + 300},${fy + 20} H${fx + 318} M${fx + 160},${fy + 100} V${fy + 140} H${fx + 350} V${fy + 108} H${fx + 370} M${fx + 300},${fy + 100} H${fx + 370} M${fx + 440},${fy + 100} H${fx + 446}`);
+    const X1 = gate(fx + 90, fy, 'XOR'), X2 = gate(fx + 230, fy, 'XOR'), A1 = gate(fx + 90, fy + 80, 'AND'), A2 = gate(fx + 230, fy + 80, 'AND'), O1 = gate(fx + 370, fy + 80, 'OR');
+    const tA = tx(s, fx, fy + 16, '', { mono: true, size: 13 }), tB = tx(s, fx, fy + 36, '', { mono: true, size: 13 }), tC = tx(s, fx + 230, fy - 12, '', { mono: true, size: 13, fill: K.teal });
+    const tX1 = tx(s, fx + 172, fy + 14, '', { mono: true, size: 12, fill: K.red }), tS = tx(s, fx + 322, fy + 26, '', { mono: true, size: 14, fill: K.red, weight: 700 }), tCo = tx(s, fx + 450, fy + 106, '', { mono: true, size: 14, fill: K.teal, weight: 700 });
+    tx(s, fx + 20, fy + 168, 'sum = A ⊕ B ⊕ carry-in     carry-out = A·B + carry-in·(A ⊕ B)', { mono: true, size: 12, fill: K.mid });
+    const res = tx(s, 600, 156, '', { mono: true, size: 13, fill: K.mid });
+    void X1; void X2; void A1; void A2; void O1;
+    return t => {
+      const k = Math.min(4, Math.floor(t / 1.3)), r = R.bits[k];
+      cols.forEach((c, i) => { const done = i <= k; c.sm.textContent = done ? String(c.r.s) : ''; c.c.textContent = done ? String(c.r.cin) : ''; c.hl.setAttribute('stroke-width', i === k ? 2 : 0); });
+      tA.textContent = `A = ${r.A}`; tB.textContent = `B = ${r.B}`; tC.textContent = `carry-in = ${r.cin}`;
+      tX1.textContent = `${r.x1}`; tS.textContent = `sum ${r.s}`; tCo.textContent = `carry ${r.cout}`;
+      res.textContent = k === 4 ? `= ${bin(R.sum, 5)} (${R.sum}); − 15 → ${bin(R.sum - 15, 5)}` : '';
+    };
+  }
+
+  function nandFrame(s) {
+    tx(s, 380, 36, 'One NAND gate = 4 transistors', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    line(s, 250, 70, 510, 70, K.red, 2.5); tx(s, 380, 62, 'VDD', { anchor: 'middle', size: 12, fill: K.red, weight: 600 });
+    line(s, 330, 360, 430, 360, K.ink, 2.5); tx(s, 380, 380, 'ground', { anchor: 'middle', size: 12, weight: 600 });
+    const T = (x, y, n) => { const r = rect(s, x - 30, y - 20, 60, 40); tx(s, x, y + 5, n, { anchor: 'middle', size: 12, weight: 700 }); return r; };
+    const PA = T(300, 130, 'pA'), PB = T(460, 130, 'pB');
+    line(s, 300, 70, 300, 110); line(s, 460, 70, 460, 110); line(s, 300, 150, 300, 180); line(s, 460, 150, 460, 180); line(s, 300, 180, 460, 180);
+    const out = el('circle', { cx: 380, cy: 180, r: 5, fill: K.ink }, s);
+    line(s, 380, 180, 380, 220); line(s, 380, 180, 600, 180);
+    const NA = T(380, 240, 'nA'), NB = T(380, 310, 'nB');
+    line(s, 380, 260, 380, 290); line(s, 380, 330, 380, 360);
+    const tO = tx(s, 610, 186, '', { mono: true, size: 18, weight: 700 }); tx(s, 610, 206, 'output', { size: 11, fill: K.soft });
+    const tIn = tx(s, 60, 200, '', { mono: true, size: 16 }); tx(s, 60, 222, 'inputs A B', { size: 11, fill: K.soft });
+    tx(s, 60, 280, 'p-type: on when its input is 0', { size: 11.5, fill: K.mid }); tx(s, 60, 298, 'n-type: on when its input is 1', { size: 11.5, fill: K.mid });
+    void out;
+    return t => {
+      const k = Math.floor(t / 1.4) % 4, a = k >> 1, b = k & 1, o = a && b ? 0 : 1;
+      on(PA, !a); on(PB, !b); on(NA, a); on(NB, b);
+      tIn.textContent = `${a} ${b}`; tO.textContent = String(o); tO.setAttribute('fill', o ? K.red : K.ink);
+    };
+  }
+
+  /* ============================================================ ELECTRIC VEHICLE ===== */
+  const evState = () => { const p = S.pedal, T = p * EVP.Tmax, I = T / EVP.kt; return { p, T, I, m: modIdx(p) }; };
+
+  function evPedal(s) {
+    tx(s, 60, 50, 'the driver presses the accelerator', { size: 13, weight: 600 });
+    el('path', { d: 'M150,340 L330,340', stroke: K.ink, 'stroke-width': 3 }, s);
+    const arm = el('g', {}, s);
+    rect(arm, -8, -150, 16, 150, { rx: 4, fill: K.slate, stroke: 'none' });
+    rect(arm, -40, -170, 80, 26, { rx: 6, fill: '#55606b', stroke: 'none' });
+    el('circle', { cx: 300, cy: 330, r: 10, fill: K.ink }, s);
+    tx(s, 420, 120, 'pedal position sensor', { size: 12.5, weight: 600 });
+    const bar = el('rect', { x: 420, y: 140, width: 0, height: 26, fill: K.red }, s);
+    rect(s, 420, 140, 260, 26, { fill: 'none' });
+    const val = tx(s, 420, 196, '', { mono: true, size: 14 });
+    tx(s, 420, 240, 'drag the slider on the right to change it', { size: 12, fill: K.soft });
+    return t => {
+      const p = S.pedal;
+      arm.setAttribute('transform', `translate(300,330) rotate(${-25 + p * 28})`);
+      bar.setAttribute('width', 260 * p);
+      val.textContent = `${Math.round(p * 100)} %  → sent to the vehicle controller`;
+    };
+  }
+
+  function evTorque(s) {
+    tx(s, 60, 44, 'vehicle controller: pedal → torque request', { size: 13, weight: 600 });
+    const P = plot(s, 90, 70, 380, 260, { xl: 'pedal →', title: 'torque request (example map)' });
+    pl(s, K.ink, 2).setAttribute('points', pts(50, P.X, u => P.Y(u * EVP.Tmax, 0, EVP.Tmax * 1.1)));
+    const pt = dot(s, 7, K.red);
+    const v = tx(s, 510, 160, '', { mono: true, size: 15 }), v2 = tx(s, 510, 190, '', { mono: true, size: 13, fill: K.mid });
+    tx(s, 510, 240, 'example values, not a specific car', { size: 11.5, fill: K.soft });
+    return t => { const e = evState(); at(pt, P.X(e.p), P.Y(e.T, 0, EVP.Tmax * 1.1)); v.textContent = `${Math.round(e.p * 100)} % → ${Math.round(e.T)} N·m`; v2.textContent = `phase current ≈ ${Math.round(e.I)} A peak`; };
+  }
+
+  function evPWMstage(s) {
+    tx(s, 60, 44, 'inverter controller: duty cycle for each phase, updated continuously', { size: 13, weight: 600 });
+    const bars = [0, 1, 2].map(k => { tx(s, 80, 110 + k * 70, 'ABC'[k], { serif: true, weight: 700, size: 16 }); rect(s, 110, 90 + k * 70, 300, 30, { fill: '#fff' }); return { r: el('rect', { x: 110, y: 90 + k * 70, width: 0, height: 30, fill: [K.red, K.teal, K.slate][k] }, s), l: tx(s, 420, 111 + k * 70, '', { mono: true, size: 13 }) }; });
+    const Q = plot(s, 110, 310, 560, 50, { title: 'phase A switch (one carrier period = one pulse)' });
+    const pulse = pl(s, K.ink, 1.6);
+    const ang = tx(s, 520, 110, '', { mono: true, size: 13, fill: K.mid });
+    return t => {
+      const e = evState(), th = t * 1.2;
+      const d = [0, 1, 2].map(k => 0.5 + 0.5 * e.m * Math.sin(th - k * 2 * Math.PI / 3));
+      bars.forEach((b, k) => { b.r.setAttribute('width', 300 * d[k]); b.l.textContent = `duty ${(d[k] * 100).toFixed(0)} %`; });
+      ang.textContent = `rotor angle ${((th * 180 / Math.PI) % 360).toFixed(0)}°`;
+      const a = []; for (let i = 0; i <= 8; i++) { const x0 = i / 8, x1 = x0 + d[0] / 8; a.push(`${Q.X(x0)},${Q.Y(0, -0.2, 1.2)}`, `${Q.X(x0)},${Q.Y(1, -0.2, 1.2)}`, `${Q.X(Math.min(1, x1))},${Q.Y(1, -0.2, 1.2)}`, `${Q.X(Math.min(1, x1))},${Q.Y(0, -0.2, 1.2)}`); }
+      pulse.setAttribute('points', a.join(' '));
+    };
+  }
+
+  function gateDrive(s) {
+    tx(s, 60, 44, 'gate driver → SiC MOSFET gate (illustrative waveforms)', { size: 13, weight: 600 });
+    const P = plot(s, 90, 80, 560, 240, { xl: 'time →', title: 'gate voltage and drain current' });
+    const vth = 0.35;
+    pl(s, K.soft, 1, '5 4').setAttribute('points', `${P.X(0)},${P.Y(vth, -0.05, 1.1)} ${P.X(1)},${P.Y(vth, -0.05, 1.1)}`);
+    tx(s, P.X(1) - 4, P.Y(vth, -0.05, 1.1) - 6, 'threshold', { anchor: 'end', size: 11, fill: K.soft });
+    const vg = u => u < 0.15 ? 0 : 1 - Math.exp(-(u - 0.15) / 0.09);
+    const id = u => { const v = vg(u); return v < vth ? 0 : Math.min(1, (v - vth) / 0.45); };
+    const lv = pl(s, K.ink, 2), li = pl(s, K.teal, 2.2);
+    tx(s, 660, 110, 'gate', { size: 12 }); tx(s, 660, 128, 'current', { size: 12, fill: K.teal });
+    const note = tx(s, 380, 360, '', { anchor: 'middle', size: 12.5, fill: K.red });
+    return t => {
+      const k = clamp((t % 5) / 3, 0, 1);
+      lv.setAttribute('points', pts(120, u => P.X(u * k), u => P.Y(vg(u * k), -0.05, 1.1)));
+      li.setAttribute('points', pts(120, u => P.X(u * k), u => P.Y(id(u * k), -0.05, 1.1)));
+      note.textContent = vg(k) > vth ? 'gate charged past the threshold → the channel forms → current flows' : 'the driver charges the gate capacitance…';
+    };
+  }
+
+  function deadTime(s) {
+    tx(s, 60, 44, 'dead time: never both switches of a leg at once', { size: 13, weight: 600 });
+    const A = plot(s, 90, 80, 560, 90, { title: 'top switch gate' }), B = plot(s, 90, 220, 560, 90, { xl: 'time →', title: 'bottom switch gate' });
+    const top = [], bot = [];
+    const segs = [[0, 0.3, 1], [0.34, 0.62, 0], [0.66, 0.96, 1]];
+    const sig = (u, wantTop) => { for (const [a, b, who] of segs) if (u >= a && u < b) return wantTop ? who : 1 - who; return 0; };
+    for (let i = 0; i <= 400; i++) { const u = i / 400; top.push(`${A.X(u)},${A.Y(sig(u, true), -0.2, 1.2)}`); bot.push(`${B.X(u)},${B.Y(sig(u, false), -0.2, 1.2)}`); }
+    pl(s, K.red, 2).setAttribute('points', top.join(' ')); pl(s, K.ink, 2).setAttribute('points', bot.join(' '));
+    [0.3, 0.62, 0.96].forEach(u => el('rect', { x: A.X(u), y: 80, width: A.X(u + 0.04) - A.X(u), height: 230, fill: K.red, opacity: 0.1 }, s));
+    tx(s, 380, 350, 'both off for a moment (shaded): if both were on, the battery would be shorted through the leg', { anchor: 'middle', size: 12.5, fill: K.mid });
+    const cur = line(s, 0, 80, 0, 310, K.ink, 0.8);
+    return t => { const u = (t * 0.2) % 1; cur.setAttribute('x1', A.X(u)); cur.setAttribute('x2', A.X(u)); };
+  }
+
+  function dutyNumbers(s) {
+    tx(s, 60, 44, 'from your pedal to the numbers the inverter uses (example values)', { size: 13, weight: 600 });
+    const L = [tx(s, 80, 100, '', { mono: true, size: 14 }), tx(s, 80, 134, '', { mono: true, size: 14 }), tx(s, 80, 168, '', { mono: true, size: 14 }), tx(s, 80, 202, '', { mono: true, size: 14 }), tx(s, 80, 236, '', { mono: true, size: 14 }), tx(s, 80, 270, '', { mono: true, size: 14 })];
+    tx(s, 80, 330, 'duty = 0.5 + 0.5 · m · sin(rotor angle − phase offset)    (sine PWM, simplified)', { mono: true, size: 12, fill: K.mid });
+    return t => {
+      const e = evState(), th = (t * 40) % 360, r = th * Math.PI / 180;
+      const d = [0, 1, 2].map(k => 0.5 + 0.5 * e.m * Math.sin(r - k * 2 * Math.PI / 3));
+      L[0].textContent = `pedal              ${Math.round(e.p * 100)} %`;
+      L[1].textContent = `torque request     ${Math.round(e.T)} N·m   (max ${EVP.Tmax} N·m)`;
+      L[2].textContent = `phase current      ${Math.round(e.I)} A peak   (${EVP.kt} N·m per A)`;
+      L[3].textContent = `modulation m       ${e.m.toFixed(2)}`;
+      L[4].textContent = `rotor angle        ${th.toFixed(0)}°`;
+      L[5].textContent = `duty A / B / C     ${d.map(v => (v * 100).toFixed(0) + ' %').join('  /  ')}`;
+    };
+  }
+
+  function evCurrents(s) {
+    tx(s, 60, 44, 'switching → three phase currents → a rotating magnetic field', { size: 13, weight: 600 });
+    const P = plot(s, 70, 80, 420, 240, { zero: 0.5, xl: 'time →' });
+    const ls = [K.red, K.teal, K.slate].map(c => pl(s, c, 2));
+    el('circle', { cx: 620, cy: 200, r: 90, fill: '#fff', stroke: K.ink }, s);
+    tx(s, 620, 320, 'field direction', { anchor: 'middle', size: 12, fill: K.mid });
+    const vec = arrow(s, 620, 200, 620, 120, K.red, 3);
+    return t => {
+      const e = evState(), amp = e.p;
+      ls.forEach((l, k) => l.setAttribute('points', pts(150, P.X, u => P.Y(amp * Math.sin(2 * Math.PI * (u * 2 + t * 0.3) - k * 2 * Math.PI / 3), -1.1, 1.1))));
+      const a = t * 0.3 * 2 * Math.PI;
+      vec.setAttribute('x2', 620 + 80 * amp * Math.cos(a)); vec.setAttribute('y2', 200 - 80 * amp * Math.sin(a));
+    };
+  }
+
+  function evWheels(s) {
+    tx(s, 60, 44, 'torque → gearbox → wheels: the car accelerates (simple model, example values)', { size: 13, weight: 600 });
+    el('path', { d: 'M110,250 L150,190 L290,170 L380,190 L450,250 Z', fill: '#e2e0da', stroke: K.ink, 'stroke-width': 1.4 }, s);
+    line(s, 60, 300, 520, 300, K.ink, 2);
+    const wheels = [170, 400].map(x => { const gg = g(s); el('circle', { cx: 0, cy: 0, r: 40, fill: K.slate }, gg); el('circle', { cx: 0, cy: 0, r: 16, fill: K.si }, gg); line(gg, 0, -36, 0, 36, '#fff', 3); return { gg, x }; });
+    const sp = tx(s, 560, 120, '', { mono: true, size: 28, weight: 700 }); tx(s, 560, 146, 'km/h', { size: 12, fill: K.soft });
+    const pw = tx(s, 560, 200, '', { mono: true, size: 14 }), tq = tx(s, 560, 226, '', { mono: true, size: 14 });
+    let v = 0, last = null, rot = 0;
+    const fn = t => {
+      const dt = last == null ? 0 : Math.min(0.05, t - last); last = t;
+      const e = evState(), F = e.T * EVP.gear / EVP.r, drag = 0.5 * 1.2 * EVP.CdA * v * v + (v > 0.01 ? EVP.crr * EVP.mass * 9.81 : 0);
+      v = Math.max(0, v + dt * (F - drag) / EVP.mass);
+      rot += dt * v / EVP.r * 180 / Math.PI * 0.2;
+      wheels.forEach(w => w.gg.setAttribute('transform', `translate(${w.x},260) rotate(${rot})`));
+      sp.textContent = (v * 3.6).toFixed(0);
+      pw.textContent = `motor torque ${Math.round(e.T)} N·m`;
+      tq.textContent = `power ≈ ${(e.T * (v / EVP.r * EVP.gear) / 1000).toFixed(0)} kW`;
+    };
+    return fn;
+  }
+
+  /* ===================================================================== ROBOT ===== */
+  const R0 = { x: 220, y: 280 };
+  function drawArm(p) {
+    rect(p, R0.x - 110, R0.y - 10, 120, 20, { fill: K.si });           // upper arm (fixed)
+    el('circle', { cx: R0.x, cy: R0.y, r: 18, fill: K.slate }, p);
+    const fore = g(p);
+    rect(fore, 0, -9, 170, 18, { fill: '#9aa3ab' });
+    rect(fore, 170, -16, 16, 32, { fill: K.slate, stroke: 'none' });
+    el('circle', { cx: R0.x, cy: R0.y, r: 7, fill: '#fff' }, p);
+    return { set: deg => fore.setAttribute('transform', `translate(${R0.x},${R0.y}) rotate(${-deg})`) };
+  }
+  function targetMark(p) {
+    el('path', { d: `M${R0.x + 210},${R0.y} A210,210 0 0 0 ${R0.x + 210 * Math.cos(150 * Math.PI / 180)},${R0.y - 210 * Math.sin(150 * Math.PI / 180)}`, fill: 'none', stroke: K.line, 'stroke-dasharray': '4 4' }, p);
+    const m = el('circle', { r: 9, fill: 'none', stroke: K.red, 'stroke-width': 2.5 }, p);
+    return { set: deg => at(m, R0.x + 210 * Math.cos(deg * Math.PI / 180), R0.y - 210 * Math.sin(deg * Math.PI / 180)) };
+  }
+  // PID-driven motion from the current angle to the target (simulated)
+  const robotRun = () => { const a0 = S.angle, a1 = S.target, sim = pidSim(6, 2, 3, 6); return { a0, a1, sim, at: t => { const i = Math.min(sim.length - 1, Math.floor(t / 0.005)); return { deg: a0 + (a1 - a0) * sim[i].th, P: sim[i].P, I: sim[i].I, D: sim[i].D, t: sim[i].t }; } }; };
+
+  function rbTarget(s) {
+    tx(s, 40, 40, 'pick where the elbow should go: drag the slider or click the dashed arc', { size: 13, weight: 600 });
+    const arm = drawArm(s), tm = targetMark(s);
+    const lab = tx(s, 560, 120, '', { mono: true, size: 15 }), lab2 = tx(s, 560, 146, '', { mono: true, size: 13, fill: K.mid });
+    const hit = el('rect', { x: 0, y: 0, width: 760, height: 400, fill: 'transparent', style: 'cursor:crosshair' }, s);
+    hit.addEventListener('click', e => {
+      const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(s.getScreenCTM().inverse());
+      const deg = Math.atan2(R0.y - q.y, q.x - R0.x) * 180 / Math.PI;
+      if (deg >= 10 && deg <= 150) { S.target = Math.round(deg); const r = document.querySelector('.jy-in input'); if (r) { r.value = S.target; r.dispatchEvent(new Event('input')); } }
+    });
+    return t => { arm.set(S.angle); tm.set(S.target); lab.textContent = `now ${S.angle.toFixed(0)}° → target ${S.target}°`; lab2.textContent = `= ${counts(S.target)} encoder counts`; };
+  }
+
+  function rbPlan(s) {
+    tx(s, 40, 40, 'motion planner → a smooth path, sent to the joint over the robot’s network', { size: 13, weight: 600 });
+    const P = plot(s, 70, 80, 380, 230, { xl: 'time →', title: 'planned elbow angle' });
+    const path = pl(s, K.red, 2.2);
+    rect(s, 520, 90, 170, 50); tx(s, 605, 120, 'main controller', { anchor: 'middle', size: 12.5, weight: 600 });
+    rect(s, 520, 250, 170, 50); tx(s, 605, 280, 'elbow driver board', { anchor: 'middle', size: 12.5, weight: 600 });
+    line(s, 605, 140, 605, 250, K.mid, 1.4);
+    const pk = el('rect', { width: 14, height: 9, rx: 2, fill: K.red }, s);
+    const lbl = tx(s, 620, 200, '', { mono: true, size: 12 });
+    return t => {
+      const a0 = S.angle, a1 = S.target, lo = Math.min(a0, a1) - 10, hi = Math.max(a0, a1) + 10;
+      path.setAttribute('points', pts(100, P.X, u => P.Y(a0 + (a1 - a0) * (u < 0.15 ? 0 : u > 0.85 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * (u - 0.15) / 0.7)), lo, hi)));
+      const u = (t * 0.6) % 1; pk.setAttribute('x', 598); pk.setAttribute('y', 140 + u * 100);
+      lbl.textContent = `target ${S.target}°`;
+    };
+  }
+
+  function rbEncoder(s) {
+    tx(s, 40, 40, `the joint encoder reads the angle partway through the move (example: ${CPR} counts per turn)`, { size: 13, weight: 600 });
+    const cx = 200, cy = 210;
+    el('circle', { cx, cy, r: 110, fill: '#fff', stroke: K.ink }, s);
+    const ticks = []; for (let i = 0; i < 64; i++) { const a = i / 64 * 2 * Math.PI; ticks.push(line(s, cx + 96 * Math.cos(a), cy + 96 * Math.sin(a), cx + 108 * Math.cos(a), cy + 108 * Math.sin(a), K.ink, 1.2)); }
+    const needle = line(s, cx, cy, cx + 90, cy, K.red, 3);
+    const c = tx(s, 400, 150, '', { mono: true, size: 18, weight: 700 }), b = tx(s, 400, 182, '', { mono: true, size: 14, fill: K.mid }), d = tx(s, 400, 214, '', { mono: true, size: 13, fill: K.soft });
+    tx(s, 400, 270, 'counts are a plain binary number in a register', { size: 12.5, fill: K.mid });
+    return t => {
+      const deg = midAngle(), n = counts(deg), a = -deg * Math.PI / 180;
+      needle.setAttribute('x2', cx + 90 * Math.cos(a)); needle.setAttribute('y2', cy + 90 * Math.sin(a));
+      c.textContent = `measured: ${n} counts`; b.textContent = `binary ${bin(n, 12)}`; d.textContent = `= ${n} × 360° / ${CPR} = ${(n * 360 / CPR).toFixed(1)}°`;
+    };
+  }
+
+  function rbMCU(s) {
+    tx(s, 40, 40, 'the MCU computes the error and the PID correction (at that same moment)', { size: 13, weight: 600 });
+    const L = [0, 1, 2, 3, 4].map(i => tx(s, 70, 100 + i * 36, '', { mono: true, size: 14 }));
+    tx(s, 70, 330, 'The same subtraction and multiply-adds as in the AI chip — on a much smaller CPU core.', { size: 12.5, fill: K.mid });
+    return t => {
+      const T = counts(S.target), M = counts(midAngle()), e = T - M;
+      L[0].textContent = `target    ${T} counts`;
+      L[1].textContent = `measured  ${M} counts`;
+      L[2].textContent = `error     ${T} − ${M} = ${e} counts (${(e * 360 / CPR).toFixed(1)}°)`;
+      L[3].textContent = `P term    Kp × error, I term adds up past error, D term damps`;
+      L[4].textContent = `output    → current command → PWM duty cycle`;
+    };
+  }
+
+  function binSub(s) {
+    const Wd = 13;
+    tx(s, 380, 36, 'Subtracting in binary: add the two’s complement', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const L = [0, 1, 2, 3, 4].map(i => tx(s, 120, 90 + i * 40, '', { mono: true, size: 15 }));
+    const res = tx(s, 120, 300, '', { mono: true, size: 15, fill: K.red, weight: 700 });
+    tx(s, 120, 350, 'Two’s complement: flip every bit, add 1. Then one ordinary adder does the subtraction.', { size: 12.5, fill: K.mid });
+    return t => {
+      const T = counts(S.target), M = counts(midAngle()), inv = (~M) & ((1 << Wd) - 1), neg = (inv + 1) & ((1 << Wd) - 1);
+      const sum = (T + neg) & ((1 << Wd) - 1), signed = sum >= 1 << (Wd - 1) ? sum - (1 << Wd) : sum;
+      L[0].textContent = `target     ${bin(T, Wd)}   (${T})`;
+      L[1].textContent = `measured   ${bin(M, Wd)}   (${M})`;
+      L[2].textContent = `flip bits  ${bin(inv, Wd)}`;
+      L[3].textContent = `+ 1        ${bin(neg, Wd)}   (−${M})`;
+      L[4].textContent = `target + (−measured):`;
+      res.textContent = `           ${bin(sum, Wd)}   = ${signed}`;
+      L.forEach((l, i) => l.setAttribute('opacity', t > i * 0.5 ? 1 : 0.15)); res.setAttribute('opacity', t > 2.6 ? 1 : 0);
+    };
+  }
+
+  function pwmTimer(s) {
+    tx(s, 380, 34, 'The PWM timer: a counter and a comparator', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const top = 999;
+    const P = plot(s, 70, 70, 420, 150, { title: 'counter value' }), Q = plot(s, 70, 260, 420, 70, { xl: 'time →', title: 'output pin' });
+    const ctr = pl(s, K.ink, 1.6), cmp = pl(s, K.red, 1.6, '5 4'), out = pl(s, K.teal, 2);
+    const reg = tx(s, 520, 110, '', { mono: true, size: 14 }), cv = tx(s, 520, 140, '', { mono: true, size: 14, fill: K.red });
+    tx(s, 520, 180, 'output is high while', { size: 12, fill: K.mid }); tx(s, 520, 198, 'counter < compare', { mono: true, size: 12, fill: K.mid });
+    const o = tx(s, 520, 250, '', { mono: true, size: 16, weight: 700 });
+    return t => {
+      const e = counts(S.target) - counts(midAngle()), duty = clamp(0.5 + e / 4000, 0.05, 0.95), CCR = Math.round(duty * (top + 1));
+      cmp.setAttribute('points', `${P.X(0)},${P.Y(CCR, 0, top)} ${P.X(1)},${P.Y(CCR, 0, top)}`);
+      const a = [], b = [];
+      for (let i = 0; i <= 300; i++) { const u = i / 300, c = Math.floor((u * 4 % 1) * (top + 1)); a.push(`${P.X(u)},${P.Y(c, 0, top)}`); b.push(`${Q.X(u)},${Q.Y(c < CCR ? 1 : 0, -0.2, 1.2)}`); }
+      ctr.setAttribute('points', a.join(' ')); out.setAttribute('points', b.join(' '));
+      const now = Math.floor(((t * 0.5) % 1) * (top + 1));
+      reg.textContent = `counter ${bin(now, 10)} (${now})`; cv.textContent = `compare ${CCR}  → duty ${(duty * 100).toFixed(0)} %`;
+      o.textContent = now < CCR ? 'output: 1' : 'output: 0';
+    };
+  }
+
+  function rbBridge(s) {
+    tx(s, 40, 36, 'gate driver → power transistor: electrons flow, current enters the coil', { size: 13, weight: 600 });
+    const gg = g(s, 'translate(20,40) scale(0.86)');
+    const f = fetScene(gg, true);
+    return f;
+  }
+
+  function rbMotion(s) {
+    tx(s, 40, 40, 'coil current → torque → gearbox → the elbow moves (PID loop, simulated)', { size: 13, weight: 600 });
+    const arm = drawArm(s), tm = targetMark(s);
+    const P = plot(s, 470, 90, 260, 180, { xl: 'time →', title: 'angle' });
+    const tl = pl(s, K.soft, 1.2, '5 4'), cl = pl(s, K.red, 2);
+    const lab = tx(s, 470, 320, '', { mono: true, size: 13 });
+    let run = robotRun();
+    const fn = t => {
+      const r = run.at(t), lo = Math.min(run.a0, run.a1) - 10, hi = Math.max(run.a0, run.a1) + 25;
+      arm.set(r.deg); tm.set(run.a1);
+      tl.setAttribute('points', `${P.X(0)},${P.Y(run.a1, lo, hi)} ${P.X(1)},${P.Y(run.a1, lo, hi)}`);
+      cl.setAttribute('points', pts(80, u => P.X(u * Math.min(1, t / 6)), u => P.Y(run.at(u * Math.min(6, t)).deg, lo, hi)));
+      lab.textContent = `angle ${r.deg.toFixed(1)}°   error ${(run.a1 - r.deg).toFixed(1)}°`;
+      if (t > 6) S.angle = run.a1;
+    };
+    fn.refresh = () => { run = robotRun(); };
+    return fn;
+  }
+
+  function rbDone(s) {
+    tx(s, 40, 40, 'the encoder confirms the target: the loop holds the arm there', { size: 13, weight: 600 });
+    const arm = drawArm(s), tm = targetMark(s);
+    const lab = tx(s, 520, 140, '', { mono: true, size: 15 }), lab2 = tx(s, 520, 170, '', { mono: true, size: 13, fill: K.mid });
+    return t => { S.angle = S.target; arm.set(S.angle); tm.set(S.target); lab.textContent = `angle ${S.angle}°  ✓`; lab2.textContent = `encoder ${counts(S.angle)} counts, error 0`; };
+  }
+
+  /* ================================================================== SATELLITE ===== */
+  const CMD = 0b10100011;   // example command code
+  function satUplink(s) {
+    tx(s, 40, 40, 'a ground station sends a command: “capture an image” (example command code)', { size: 13, weight: 600 });
+    el('path', { d: 'M60,350 L140,350 L120,300 Z', fill: K.si, stroke: K.ink }, s);
+    el('path', { d: 'M95,300 A50,50 0 0 1 165,260', fill: 'none', stroke: K.ink, 'stroke-width': 3 }, s);
+    tx(s, 100, 372, 'ground station', { anchor: 'middle', size: 12 });
+    rect(s, 570, 70, 70, 60, { fill: K.gold }); rect(s, 500, 90, 60, 20, { fill: '#24364a' }); rect(s, 650, 90, 60, 20, { fill: '#24364a' });
+    tx(s, 605, 150, 'satellite', { anchor: 'middle', size: 12 });
+    const waves = [0, 1, 2, 3].map(() => el('path', { d: '', fill: 'none', stroke: K.red, 'stroke-width': 2 }, s));
+    tx(s, 330, 330, `command bits ${bin(CMD, 8)}`, { mono: true, size: 14, fill: K.red });
+    return t => waves.forEach((w, i) => { const u = (t * 0.4 + i / 4) % 1, x = 160 + u * 400, y = 270 - u * 170; w.setAttribute('d', `M${x - 16},${y + 14} Q${x},${y - 6} ${x + 18},${y + 8}`); w.setAttribute('opacity', 1 - u * 0.6); });
+  }
+
+  function satRadio(s) {
+    tx(s, 40, 40, 'antenna → radio (turns the wave back into bits) → processor', { size: 13, weight: 600 });
+    rect(s, 60, 170, 110, 60); tx(s, 115, 205, 'antenna', { anchor: 'middle', size: 12.5, weight: 600 });
+    rect(s, 280, 170, 120, 60); tx(s, 340, 205, 'radio', { anchor: 'middle', size: 12.5, weight: 600 });
+    rect(s, 520, 160, 170, 80); tx(s, 605, 205, 'processor', { anchor: 'middle', size: 12.5, weight: 600 });
+    const wv = pl(s, K.red, 2);
+    const bits = bin(CMD, 8).split('').map((b, i) => tx(s, 0, 0, b, { mono: true, size: 15, weight: 700, fill: K.red }));
+    arrow(s, 400, 200, 520, 200, K.mid, 1.4);
+    tx(s, 380, 300, 'the command is decoded and the camera is triggered', { anchor: 'middle', size: 12.5, fill: K.mid });
+    return t => {
+      wv.setAttribute('points', pts(80, u => 170 + u * 110, u => 200 + 14 * Math.sin(u * 20 + t * 8)));
+      bits.forEach((b, i) => { const u = (t * 0.35 + i / 8) % 1; b.setAttribute('x', 400 + u * 110); b.setAttribute('y', 190); b.setAttribute('opacity', u < 0.9 ? 1 : 0); });
+    };
+  }
+
+  function cells7(p, x, y, code, o) {
+    o = o || {};
+    const names = ['p1', 'p2', 'd1', 'p4', 'd2', 'd3', 'd4'];
+    return code.map((b, i) => {
+      const cx = x + i * 62;
+      const r = rect(p, cx, y, 50, 50, { fill: names[i][0] === 'p' ? '#eef2f4' : '#fff' });
+      const v = tx(p, cx + 25, y + 32, String(b), { anchor: 'middle', mono: true, size: 20, weight: 700 });
+      tx(p, cx + 25, y + 68, `${i + 1} · ${names[i]}`, { anchor: 'middle', size: 10.5, fill: K.soft });
+      return { r, v };
+    });
+  }
+
+  function satStore(s) {
+    tx(s, 40, 36, `camera pixel ${PIXEL} = ${bin(PIXEL, 8)} → stored with check bits`, { size: 13, weight: 600 });
+    tx(s, 60, 84, `upper 4 bits  ${NIB.join('')}  → Hamming(7,4) adds 3 parity bits`, { mono: true, size: 12.5 });
+    tx(s, 60, 106, '(a small example code; real memories protect longer words the same way)', { size: 11.5, fill: K.soft });
+    const c = cells7(s, 160, 150, CODE);
+    tx(s, 60, 290, `p1 = d1 ⊕ d2 ⊕ d4 = ${NIB[0]} ⊕ ${NIB[1]} ⊕ ${NIB[3]} = ${CODE[0]}`, { mono: true, size: 13 });
+    tx(s, 60, 316, `p2 = d1 ⊕ d3 ⊕ d4 = ${NIB[0]} ⊕ ${NIB[2]} ⊕ ${NIB[3]} = ${CODE[1]}`, { mono: true, size: 13 });
+    tx(s, 60, 342, `p4 = d2 ⊕ d3 ⊕ d4 = ${NIB[1]} ⊕ ${NIB[2]} ⊕ ${NIB[3]} = ${CODE[3]}`, { mono: true, size: 13 });
+    tx(s, 470, 316, '7 SRAM cells in the memory', { size: 12, fill: K.mid });
+    return t => c.forEach((x, i) => x.r.setAttribute('stroke', Math.floor(t / 0.5) % 7 === i ? K.red : K.ink));
+  }
+
+  function satStrike(s) {
+    tx(s, 40, 36, 'a heavy ion crosses the memory and flips one cell', { size: 13, weight: 600 });
+    const c = cells7(s, 160, 170, CODE);
+    const ion = line(s, 0, 0, 0, 0, K.red, 3);
+    const lab = tx(s, 160, 320, '', { mono: true, size: 14, fill: K.red });
+    return t => {
+      const k = (t % 5) / 5, hx = 160 + (HIT - 1) * 62 + 25;
+      const u = clamp(k / 0.3, 0, 1);
+      ion.setAttribute('x1', hx - 160); ion.setAttribute('y1', 60); ion.setAttribute('x2', hx - 160 + 200 * u); ion.setAttribute('y2', 60 + 200 * u);
+      const flipped = k > 0.3;
+      c[HIT - 1].v.textContent = String(flipped ? BAD[HIT - 1] : CODE[HIT - 1]);
+      on(c[HIT - 1].r, flipped);
+      lab.textContent = flipped ? `cell ${HIT} flipped: ${CODE.join('')} → ${BAD.join('')}` : '';
+    };
+  }
+
+  function satEDAC(s) {
+    tx(s, 40, 36, 'read back: the check bits point at the wrong cell', { size: 13, weight: 600 });
+    const c = cells7(s, 160, 70, BAD);
+    const L = [
+      `s1 = c1 ⊕ c3 ⊕ c5 ⊕ c7 = ${BAD[0]} ⊕ ${BAD[2]} ⊕ ${BAD[4]} ⊕ ${BAD[6]} = ${SYN.s1}`,
+      `s2 = c2 ⊕ c3 ⊕ c6 ⊕ c7 = ${BAD[1]} ⊕ ${BAD[2]} ⊕ ${BAD[5]} ⊕ ${BAD[6]} = ${SYN.s2}`,
+      `s4 = c4 ⊕ c5 ⊕ c6 ⊕ c7 = ${BAD[3]} ⊕ ${BAD[4]} ⊕ ${BAD[5]} ⊕ ${BAD[6]} = ${SYN.s4}`
+    ].map((l, i) => tx(s, 80, 200 + i * 28, l, { mono: true, size: 13 }));
+    const res = tx(s, 80, 300, '', { mono: true, size: 14, fill: K.red, weight: 700 });
+    const res2 = tx(s, 80, 330, '', { mono: true, size: 13 });
+    return t => {
+      L.forEach((l, i) => l.setAttribute('opacity', t > 0.5 + i * 0.6 ? 1 : 0.15));
+      const show = t > 2.4;
+      if (S.edac) {
+        res.textContent = show ? `syndrome s4 s2 s1 = ${SYN.s4}${SYN.s2}${SYN.s1} = ${SYN.pos} → flip cell ${SYN.pos} back` : '';
+        c.forEach((x, i) => { const fixed = show && t > 3.2 && i === SYN.pos - 1; x.v.textContent = String(fixed ? FIXED[i] : BAD[i]); on(x.r, show && i === SYN.pos - 1); });
+        res2.textContent = show && t > 3.2 ? `corrected: ${FIXED.join('')}  → data ${nibOf(FIXED).join('')}` : '';
+      } else {
+        res.textContent = show ? 'EDAC off: the error is not corrected' : '';
+        res2.textContent = show ? `data read: ${nibOf(BAD).join('')} (should be ${NIB.join('')})` : '';
+        c.forEach((x, i) => { x.v.textContent = String(BAD[i]); on(x.r, i === HIT - 1 && show); });
+      }
+    };
+  }
+
+  function satDownlink(s) {
+    tx(s, 40, 36, 'the image goes back down to the ground', { size: 13, weight: 600 });
+    const N = 8, px = 18, ox = 90, oy = 80, hitAt = [4, 3];
+    const vals = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) vals.push(70 + ((i * 37 + j * 23) % 90));
+    const cellsG = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const v = (i === hitAt[0] && j === hitAt[1]) ? PIXEL : vals[i * N + j];
+      cellsG.push(el('rect', { x: ox + j * px, y: oy + i * px, width: px - 1, height: px - 1, fill: `rgb(${v},${v},${v})` }, s));
+    }
+    tx(s, ox, oy + N * px + 20, 'on board', { size: 12, fill: K.soft });
+    const rx = 520;
+    const rc = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) rc.push(el('rect', { x: rx + j * px, y: oy + i * px, width: px - 1, height: px - 1, fill: '#fff' }, s));
+    tx(s, rx, oy + N * px + 20, 'received on the ground', { size: 12, fill: K.soft });
+    const hl = el('rect', { x: rx + hitAt[1] * px - 2, y: oy + hitAt[0] * px - 2, width: px + 3, height: px + 3, fill: 'none', stroke: K.red, 'stroke-width': 2 }, s);
+    const pk = []; for (let i = 0; i < 6; i++) pk.push(dot(s, 4, K.red));
+    const lab = tx(s, 90, 320, '', { mono: true, size: 14 }), lab2 = tx(s, 90, 346, '', { size: 12.5, fill: K.mid });
+    return t => {
+      const got = S.edac ? PIXEL : pixelFrom(BAD);
+      const n = Math.min(N * N, Math.floor(t * 30));
+      rc.forEach((r, k) => { const i = Math.floor(k / N), j = k % N; const v = (i === hitAt[0] && j === hitAt[1]) ? got : vals[k]; r.setAttribute('fill', k < n ? `rgb(${v},${v},${v})` : '#fff'); });
+      pk.forEach((d, i) => { const u = (t * 0.6 + i / 6) % 1; at(d, 260 + u * 240, 150 + Math.sin(u * 6) * 10); });
+      hl.setAttribute('opacity', n >= N * N ? 1 : 0);
+      lab.textContent = n >= N * N ? `pixel sent ${PIXEL} (${bin(PIXEL, 8)}) → received ${got} (${bin(got, 8)})` : '';
+      lab2.textContent = n >= N * N ? (S.edac ? 'EDAC on: the flipped bit was corrected before sending' : 'EDAC off: one wrong bit became a wrong pixel') : '';
+      void cellsG;
+    };
+  }
+
+  function sram6T(s) {
+    tx(s, 380, 34, 'Inside one SRAM cell: 6 transistors', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const T = (x, y, n) => { const r = rect(s, x - 30, y - 18, 60, 36); tx(s, x, y + 5, n, { anchor: 'middle', size: 12, weight: 700 }); return r; };
+    line(s, 200, 70, 560, 70, K.red, 2.2); tx(s, 380, 62, 'VDD', { anchor: 'middle', size: 11, fill: K.red });
+    line(s, 200, 330, 560, 330, K.ink, 2.2); tx(s, 380, 348, 'ground', { anchor: 'middle', size: 11 });
+    const PL = T(290, 130, 'pL'), NL = T(290, 270, 'nL'), PR = T(470, 130, 'pR'), NR = T(470, 270, 'nR');
+    const AL = T(140, 200, 'access'), AR = T(620, 200, 'access');
+    [290, 470].forEach(x => { line(s, x, 70, x, 112); line(s, x, 148, x, 252); line(s, x, 288, x, 330); });
+    line(s, 170, 200, 290, 200); line(s, 470, 200, 590, 200);
+    const qb = tx(s, 300, 196, '', { mono: true, size: 14, weight: 700 }), q = tx(s, 480, 196, '', { mono: true, size: 14, weight: 700 });
+    tx(s, 300, 224, 'Q̄ node', { size: 10.5, fill: K.soft }); tx(s, 480, 224, 'Q node', { size: 10.5, fill: K.soft });
+    const lab = tx(s, 380, 380, '', { anchor: 'middle', size: 12.5, fill: K.red });
+    void AL; void AR;
+    return t => {
+      const flipped = (t % 6) > 3;
+      const Q = flipped ? 0 : 1;
+      // left inverter's input is Q, right inverter's input is Q̄
+      on(PL, !Q); on(NL, Q); on(PR, Q); on(NR, !Q);
+      q.textContent = `Q=${Q}`; qb.textContent = `Q̄=${1 - Q}`;
+      lab.textContent = flipped ? 'after the strike: the pull-up and pull-down roles swap — the cell now holds 0' : 'storing 1: one pull-up and one pull-down are on, holding each other';
+    };
+  }
+
+  /* ============================================================ JOURNEYS ===== */
+  window.JOURNEYS = {
+    ai: {
+      input: 'a question typed on your laptop', output: 'an answer streamed back, token by token',
+      stages: [
+        { id: 'prompt', short: 'Your question', dir: 'input', level: 'datacenter', where: ['Your device'], title: 'You type a question', text: 'The text is split into tokens — small pieces of words. From here on, the model only ever sees numbers.', draw: aiPrompt },
+        { id: 'network', short: 'Internet', dir: 'down', level: 'datacenter', where: ['Internet', 'Optical fiber'], title: 'Across the internet', text: 'The tokens leave as packets, hop through routers and cross long distances as pulses of light in optical fiber, to a data center.', draw: (s, S) => aiNetwork(s, S, false) },
+        { id: 'server', short: 'Data center', dir: 'down', level: 'rack', where: ['Data center hall', 'Rack', 'Compute tray', 'GPU'], title: 'Into a rack, onto a GPU', text: 'A load balancer picks a server. Its CPU hands the tokens to the GPUs, where the model’s weights already wait in HBM.', draw: aiDatacenter },
+        { id: 'layers', short: 'Model layers', dir: 'down', level: 'die', where: ['GPU package', 'Compute die'], title: 'Tokens become vectors, layers multiply them', text: 'Each token is looked up as a row of numbers, then passes through layer after layer. Every layer is attention plus a feed-forward network — mostly matrix multiplication.', draw: aiEmbed, deep: { title: 'One attention step with real numbers', frames: frames(AI, 0) } },
+        { id: 'hbm', short: 'HBM read', dir: 'down', level: 'package', where: ['GPU package', 'HBM stack', 'DRAM die', 'Bank', 'Row of cells'], title: 'Weights stream out of HBM', text: `To multiply, the GPU needs the weights. Follow one of them — ${W} — as 16 bits stored in DRAM cells, read by sense amplifiers and sent across the interposer.`, draw: aiHBMstage,
+          deep: { title: `The weight ${W}, from cells to the GPU`, frames: [
+            { title: `${W} as 16 bits`, text: 'Neural-network weights are often stored as 16-bit floating-point numbers (FP16): 1 sign bit, 5 exponent bits, 10 fraction bits.', draw: fp16Frame, where: ['HBM stack', 'DRAM die'] },
+            { title: '16 cells, one row', text: 'Opening one wordline connects a whole row of cells to their bitlines; one sense amplifier per bitline reads the bit. (Simplified: real chips spread a word’s bits across the array, but each bit is read this way.)', draw: dram16, where: ['HBM stack', 'DRAM die', 'Bank', 'Row of cells'] },
+            ...frames(AI, 3).map(f => Object.assign({}, f, { where: ['DRAM die', 'Bank', 'One cell + its bitline'] })),
+            { title: 'Inside the sense amplifier: before', text: 'The sense amplifier is two cross-coupled inverters — four transistors. Before it is enabled, both sides sit near VDD/2 and differ only by the tiny δ from the cell.', draw: s => senseAmp(s, false), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
+            { title: 'Inside the sense amplifier: latched', text: 'When enabled, the n-transistor whose gate sees the slightly higher bitline turns on harder and pulls the reference down; that turns on the opposite p-transistor, which pulls the bitline up to VDD. Positive feedback locks the bit.', draw: s => senseAmp(s, true), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
+            ...frames(AI, 2, 1).map(f => Object.assign({}, f, { where: ['GPU package', 'HBM → interposer → GPU'] }))
+          ] } },
+        { id: 'tensor', short: 'Tensor core', dir: 'down', level: 'unit', where: ['Compute die', 'Compute unit', 'Tensor core'], title: 'A tensor core multiplies and adds', text: `The weight meets an activation: ${X} × ${W} = ${W * X}, added to a running sum of ${C0} → ${SUM}. Tensor cores do this on small matrices, across many units at once.`, draw: aiTensor,
+          deep: { title: `${X} × ${W} + ${C0}, bit by bit`, frames: [
+            ...frames(AI, 1, 0, 3),
+            { title: 'Three jobs in one multiply', text: 'A floating-point multiply splits into a sign (XOR), an exponent (add), and a fraction (multiply). All three are done with ordinary logic.', draw: fpJobs },
+            { title: 'Fraction: shift and add', text: 'Binary multiplication is shifted copies of one number, one for each 1-bit of the other, added together.', draw: fpMant },
+            { title: 'Accumulate', text: 'The product joins the running sum — the “+ C” in D = A × B + C.', draw: accFrame }
+          ] } },
+        { id: 'transistors', short: 'Transistors', dir: 'bottom', level: 'transistor', where: ['Tensor core', 'Adder', 'Logic gate', 'Transistor'], title: 'Down to the transistors', text: 'Those adds and multiplies are networks of logic gates, and each gate is a few transistors. Every switch is electrons flowing — or not — through a channel under a gate.', draw: aiBottom,
+          deep: { title: 'An adder, a gate, a transistor', frames: [
+            { title: 'Adding the exponents', text: `The exponent add from the multiply (${bin(FX.E, 5)} + ${bin(FW.E, 5)}) runs through a chain of full adders, one per bit, each passing its carry to the next.`, draw: rippleFrame, where: ['Tensor core', 'Exponent adder'] },
+            { title: 'A full adder is gates; gates are transistors', text: 'A full adder is a few XOR, AND and OR gates — and those can all be built from NAND gates. In CMOS a NAND gate is four transistors.', draw: nandFrame, where: ['Exponent adder', 'One NAND gate'] },
+            ...frames(AI, 4, 0, 2).map(f => Object.assign({}, f, { where: ['One NAND gate', 'One transistor'] })),
+            frames(AI, 4, 2, 3)[0]
+          ] } },
+        { id: 'next', short: 'Next token', dir: 'up', level: 'die', where: ['Compute die', 'Last layer'], title: 'Back up: scores for the next token', text: 'After the last layer, the model gives a score to every token it knows. Softmax turns the scores into probabilities and one token is chosen.', draw: aiNext },
+        { id: 'answer', short: 'Answer', dir: 'output', level: 'datacenter', where: ['Data center', 'Internet', 'Your device'], title: 'Token by token, back to you', text: 'The chosen token is added to the input and the whole trip through the layers repeats for the next one. Each token is sent back as soon as it is ready, which is why answers appear word by word.', draw: aiStream }
+      ]
+    },
+
+    automotive: {
+      input: 'the accelerator pedal', output: 'wheel torque — the car speeds up',
+      stages: [
+        { id: 'pedal', short: 'Pedal', dir: 'input', level: 'vehicle', input: 'pedal', where: ['Vehicle', 'Pedal sensor'], title: 'You press the pedal', text: 'A sensor turns the pedal position into a signal for the vehicle controller. Try different positions — every later stage follows your input.', draw: evPedal },
+        { id: 'torque', short: 'Torque request', dir: 'down', level: 'vehicle', input: 'pedal', where: ['Vehicle', 'Vehicle controller'], title: 'Pedal becomes a torque request', text: 'The vehicle controller maps the pedal to how much torque the motor should make, and sends that to the inverter.', draw: evTorque },
+        { id: 'pwm', short: 'PWM', dir: 'down', level: 'drive', input: 'pedal', where: ['Drive unit', 'Inverter control board'], title: 'Torque becomes duty cycles', text: 'The inverter’s controller turns the torque request into phase currents, and those into duty cycles — how long each switch stays on within every short switching period.', draw: evPWMstage,
+          deep: { title: 'PWM and the six switches', frames: [{ title: 'The numbers, from your pedal', text: 'Every value here follows the slider on the first stage.', draw: dutyNumbers }, ...frames(EV, 1), ...frames(EV, 0)] } },
+        { id: 'gate', short: 'Gate driver', dir: 'down', level: 'module', where: ['Drive unit', 'Power module', 'Gate driver → SiC die'], title: 'The gate driver switches the SiC MOSFET', text: 'A logic-level signal cannot switch a power transistor on its own. The gate driver charges the transistor’s gate quickly; once the gate voltage passes the threshold, current flows.', draw: gateDrive,
+          deep: { title: 'Safe, fast switching', frames: [{ title: 'Dead time', text: 'The two switches of one leg must never conduct together, so the controller leaves a short gap with both off.', draw: deadTime }, ...frames(EV, 4)] } },
+        { id: 'sic', short: 'SiC transistor', dir: 'bottom', level: 'trench', where: ['Power module', 'SiC die', 'Trench MOSFET cell'], title: 'Electrons through the SiC transistor', text: 'With the gate on, electrons flow down a channel along the trench wall and through the drift layer to the drain — hundreds of amperes, shared by many cells in parallel.', draw: s => trench2d(s, true),
+          deep: { title: 'Inside the trench MOSFET', frames: [...frames(EV, 3), ...frames(EV, 2)] } },
+        { id: 'currents', short: 'Phase currents', dir: 'up', level: 'drive', input: 'pedal', where: ['Power module', 'Busbars', 'Motor windings'], title: 'Back up: currents make a rotating field', text: 'Switching all three legs in turn makes three sine-shaped currents in the motor windings; together they make a magnetic field that rotates and drags the rotor along.', draw: evCurrents },
+        { id: 'wheels', short: 'Wheels', dir: 'output', level: 'vehicle', input: 'pedal', where: ['Drive unit', 'Gearbox', 'Wheels'], title: 'Torque turns the wheels', text: 'The rotor’s torque goes through the gearbox to the wheels. Press harder and the whole chain — duty cycles, currents, torque — rises with it.', draw: evWheels }
+      ]
+    },
+
+    robotics: {
+      input: 'a target angle for the elbow', output: 'the arm moves there and holds',
+      stages: [
+        { id: 'target', short: 'Target', dir: 'input', level: 'arm', input: 'target', where: ['Robot arm', 'Main controller'], title: 'You choose where the arm should go', text: 'Set a target angle for the elbow. The rest of the journey uses your number.', draw: rbTarget },
+        { id: 'plan', short: 'Motion plan', dir: 'down', level: 'arm', input: 'target', where: ['Main controller', 'Robot network', 'Elbow driver'], title: 'A smooth path to the target', text: 'The main controller plans a smooth path and streams set-points to the elbow’s driver board.', draw: rbPlan, deep: { title: 'Loops inside loops', frames: frames(RB, 0) } },
+        { id: 'encoder', short: 'Encoder', dir: 'down', level: 'actuator', where: ['Joint actuator', 'Encoder'], title: 'The encoder says where the joint is', text: 'The encoder turns the joint angle into a count — a binary number the MCU can use.', draw: rbEncoder, deep: { title: 'How an encoder counts', frames: frames(RB, 1) } },
+        { id: 'mcu', short: 'MCU math', dir: 'down', level: 'mcu', where: ['Driver board', 'MCU', 'CPU core'], title: 'The MCU computes the correction', text: 'Error = target − measured. The PID law turns that error into a current command.', draw: rbMCU,
+          deep: { title: 'The subtraction and the PID law', frames: [{ title: 'Subtracting in binary', text: 'The CPU subtracts by adding the two’s complement: flip every bit and add one. The adder is the same kind of circuit as in the AI chip.', draw: binSub, where: ['MCU', 'CPU core', 'Adder'] }, ...frames(RB, 2)] } },
+        { id: 'pwm', short: 'PWM timer', dir: 'down', level: 'mcu', where: ['MCU', 'PWM timer'], title: 'A timer makes the switching signal', text: 'The current command becomes a compare value. A counter runs continuously; the output stays high while the counter is below the compare value — that is the duty cycle.', draw: pwmTimer },
+        { id: 'bridge', short: 'Power transistor', dir: 'bottom', level: 'driver', where: ['Driver board', 'Half-bridge', 'Power transistor'], title: 'Electrons through the power transistor', text: 'The gate driver turns the timer signal into gate voltage; the power transistor’s channel opens and current flows into the motor coil.', draw: rbBridge,
+          deep: { title: 'Bridge, switching and logic', frames: [...frames(RB, 3), { title: 'Dead time', text: 'As in any half-bridge, the two switches of a leg are never on together.', draw: deadTime }, ...frames(RB, 4)] } },
+        { id: 'motion', short: 'Motion', dir: 'up', level: 'actuator', where: ['Motor', 'Gear reducer', 'Elbow'], title: 'Back up: current becomes motion', text: 'Coil current makes torque, the gear reducer multiplies it, the elbow turns. The encoder reports the new angle and the loop repeats until the error is gone.', draw: rbMotion },
+        { id: 'done', short: 'At target', dir: 'output', level: 'arm', where: ['Robot arm'], title: 'The arm holds the target', text: 'Measured equals target; the loop keeps running to hold the arm there. Change the target on the first stage and run the journey again.', draw: rbDone }
+      ]
+    },
+
+    aerospace: {
+      input: 'a “capture image” command from the ground', output: 'the image, back on the ground — correct or not',
+      stages: [
+        { id: 'uplink', short: 'Command', dir: 'input', level: 'satellite', where: ['Ground station', 'Radio link', 'Satellite'], title: 'A command arrives from the ground', text: 'A ground station sends a command by radio. To the satellite it is just a pattern of bits.', draw: satUplink, deep: { title: 'The radiation the satellite lives in', frames: frames(SA, 0) } },
+        { id: 'radio', short: 'Radio', dir: 'down', level: 'avionics', where: ['Satellite', 'Avionics box', 'Processor board'], title: 'Radio to processor', text: 'The radio turns the wave back into bits and passes them to the processor, which triggers the camera.', draw: satRadio },
+        { id: 'store', short: 'Store + ECC', dir: 'down', level: 'procdie', where: ['Processor board', 'Processor die', 'SRAM'], title: 'Pixels are stored with check bits', text: `Follow one pixel: ${PIXEL}. Before it is written, extra parity bits are computed from its data bits so an error can be found later.`, draw: satStore },
+        { id: 'strike', short: 'Particle strike', dir: 'bottom', level: 'sram', where: ['Processor die', 'SRAM', 'One cell', 'Storage node'], title: 'A particle flips one bit', text: 'A heavy ion passes through the memory. The charge it frees is collected at one cell’s storage node and flips the bit.', draw: satStrike,
+          deep: { title: 'How the bit flips', frames: [...frames(SA, 1), { title: 'Six transistors, two states', text: 'An SRAM cell is two cross-coupled inverters plus two access transistors. Which pull-up and pull-down are on decides the stored value; the strike swaps them.', draw: sram6T, where: ['SRAM', 'One cell'] }, ...frames(SA, 2)] } },
+        { id: 'edac', short: 'Error correction', dir: 'up', level: 'procdie', input: 'edac', where: ['Processor die', 'Memory controller (EDAC)'], title: 'Back up: the check bits find the error', text: 'When the word is read, the parity checks are recomputed. Together they spell out the position of the wrong bit, which is flipped back. Try turning EDAC off.', draw: satEDAC,
+          deep: { title: 'More protection', frames: [...frames(SA, 3), ...frames(SA, 4)] } },
+        { id: 'downlink', short: 'Image down', dir: 'output', level: 'satellite', input: 'edac', where: ['Satellite', 'Radio link', 'Ground station'], title: 'The image reaches the ground', text: 'With correction on, the pixel arrives as it was captured. With it off, the single flipped bit becomes a wrong pixel.', draw: satDownlink }
+      ]
+    }
+  };
+
+  // expose the computed values for tests
+  window.JourneyCheck = { FW, FX, FP, SUM, ripple: ripple(FX.E, FW.E, 5), CODE, BAD, SYN, FIXED, pixelBad: pixelFrom(BAD), counts };
+})();

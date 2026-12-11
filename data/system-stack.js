@@ -22,8 +22,7 @@ window.SYSTEM_STACK = {
           ['Coolant distribution units', 'Separate the facility water from the loop that runs through the racks.'],
           ['Power busway', 'Feeds each rack from overhead.']
         ],
-        next: 'Click the highlighted rack to go inside.',
-        step: 1
+        next: 'Click the highlighted rack to go inside.'
       },
       {
         id: 'rack',
@@ -63,8 +62,7 @@ window.SYSTEM_STACK = {
           ['Package substrate', 'Fans the connections out to the board through solder balls.']
         ],
         next: 'Click the compute die — or follow the data out of HBM in Step 3.',
-        explorer: 'cowos',
-        step: 3
+        explorer: 'cowos'
       },
       {
         id: 'die',
@@ -90,8 +88,7 @@ window.SYSTEM_STACK = {
           ['L1 / shared memory', 'A scratchpad shared by the threads running on this unit.'],
           ['Schedulers', 'Pick which group of threads issues the next instruction.']
         ],
-        next: 'Click a tensor core to see what it is built from.',
-        step: 2
+        next: 'Click a tensor core to see what it is built from.'
       },
       {
         id: 'transistor',
@@ -105,7 +102,6 @@ window.SYSTEM_STACK = {
           ['Contacts and first metal layers', 'Wire the transistor into gates, adders and multipliers.']
         ],
         next: 'Toggle the gate, then follow Step 5.',
-        step: 5,
         gate: true
       }
     ],
@@ -134,7 +130,7 @@ window.SYSTEM_STACK = {
           ['Traction inverter', 'Converts the battery’s DC into the three-phase AC the motor runs on.'],
           ['Wheels', 'Usually driven through a fixed reduction gear.']
         ],
-        next: 'Click the highlighted drive unit.', step: 1
+        next: 'Click the highlighted drive unit.'
       },
       {
         id: 'drive', name: 'Drive unit', scale: 'tens of centimetres',
@@ -145,7 +141,7 @@ window.SYSTEM_STACK = {
           ['Control and gate-driver board', 'Computes the switching pattern and drives the transistor gates.'],
           ['Busbars and coolant', 'Thick copper carries the phase currents to the motor; liquid carries the heat away.']
         ],
-        next: 'Click the middle power module.', step: 2
+        next: 'Click the middle power module.'
       },
       {
         id: 'module', name: 'Power module', scale: 'about ten centimetres',
@@ -156,7 +152,7 @@ window.SYSTEM_STACK = {
           ['Bond wires and terminals', 'Carry the current from the top of each die to the busbars.'],
           ['Baseplate', 'Spreads heat into the coolant.']
         ],
-        next: 'Click a SiC die.', step: 3
+        next: 'Click a SiC die.'
       },
       {
         id: 'sicdie', name: 'SiC MOSFET die', scale: 'a few millimetres',
@@ -178,7 +174,7 @@ window.SYSTEM_STACK = {
           ['Drift layer', 'Holds off the high voltage when the switch is off; SiC’s stronger breakdown field lets it be thinner.'],
           ['Drain', 'Collects the electrons on the back side.']
         ],
-        next: 'Toggle the gate, then follow Step 4.', step: 4, gate: true
+        next: 'Toggle the gate, then follow Step 4.', gate: true
       }
     ],
     sources: [
@@ -204,7 +200,7 @@ window.SYSTEM_STACK = {
           ['Gripper', 'The tool at the end.'],
           ['Controller', 'Plans the motion and sends each joint its target.']
         ],
-        next: 'Click the highlighted elbow joint.', step: 1
+        next: 'Click the highlighted elbow joint.'
       },
       {
         id: 'actuator', name: 'Joint actuator', scale: 'about ten centimetres',
@@ -215,7 +211,7 @@ window.SYSTEM_STACK = {
           ['Encoder', 'Measures the rotor angle so the driver knows where it is.'],
           ['Driver board', 'Reads the encoder and the phase currents, then switches the power transistors.']
         ],
-        next: 'Click the driver board.', step: 2
+        next: 'Click the driver board.'
       },
       {
         id: 'driver', name: 'Motor-driver board', scale: 'a few centimetres',
@@ -226,7 +222,7 @@ window.SYSTEM_STACK = {
           ['Six power transistors', 'Three half-bridges, one per motor phase — silicon MOSFETs or GaN FETs.'],
           ['Current-sense resistors', 'Tell the MCU how much current flows in each phase.']
         ],
-        next: 'Click the microcontroller.', step: 4
+        next: 'Click the microcontroller.'
       },
       {
         id: 'mcu', name: 'Microcontroller die', scale: 'a few millimetres',
@@ -237,7 +233,7 @@ window.SYSTEM_STACK = {
           ['PWM timers', 'Produce the precisely timed switching signals.'],
           ['ADCs', 'Turn the measured currents into numbers.']
         ],
-        next: 'Click the CPU core.', step: 3
+        next: 'Click the CPU core.'
       },
       {
         id: 'logic', name: 'Logic transistor', scale: 'tens to hundreds of nanometres',
@@ -248,7 +244,7 @@ window.SYSTEM_STACK = {
           ['Source and drain', 'Where electrons enter and leave.'],
           ['Contacts', 'Connect the transistor to the wiring above.']
         ],
-        next: 'Toggle the gate, then follow Step 5.', step: 5, gate: true
+        next: 'Toggle the gate, then follow Step 5.', gate: true
       }
     ],
     sources: [
@@ -273,7 +269,7 @@ window.SYSTEM_STACK = {
           ['Radiator', 'Rejects heat into space.'],
           ['Avionics', 'The flight computer and its electronics, inside the body.']
         ],
-        next: 'Click the exposed avionics box.', step: 1
+        next: 'Click the exposed avionics box.'
       },
       {
         id: 'avionics', name: 'Avionics box', scale: 'tens of centimetres',
@@ -306,7 +302,7 @@ window.SYSTEM_STACK = {
           ['Memory controller with EDAC', 'Corrects bit errors on the fly.'],
           ['I/O', 'Links to the rest of the board.']
         ],
-        next: 'Click the SRAM array.', step: 4
+        next: 'Click the SRAM array.'
       },
       {
         id: 'sram', name: 'Storage node under a particle strike', scale: 'around a micrometre',
@@ -317,7 +313,7 @@ window.SYSTEM_STACK = {
           ['Storage node', 'If the collected charge is large enough, its voltage flips.'],
           ['Transistors', 'The same as on Earth — what changes is the environment.']
         ],
-        next: 'Watch the strike, then follow Steps 2 and 3.', step: 2
+        next: 'Watch the strike, then follow Steps 2 and 3.'
       }
     ],
     sources: [
