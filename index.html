@@ -49,6 +49,9 @@
     <button class="view-nav-btn" data-view="explorer">
       <i class="fa-solid fa-cube view-nav-icon"></i><span>3D Explorer</span>
     </button>
+    <button class="view-nav-btn" data-view="system">
+      <i class="fa-solid fa-layer-group view-nav-icon"></i><span>System Stack</span>
+    </button>
     <button class="view-nav-btn" data-view="applications">
       <i class="fa-solid fa-satellite-dish view-nav-icon"></i><span>Applications</span>
     </button>
@@ -120,6 +123,11 @@
   </main>
 </section>
 
+<!-- ============ VIEW: SYSTEM STACK (data center → transistor → electrons) ============ -->
+<section class="app-view" id="view-system">
+  <div id="system-root" class="system-root"></div>
+</section>
+
 <!-- ============ VIEW: APPLICATIONS ============ -->
 <section class="app-view" id="view-applications">
   <div id="applications-root" class="applications-root"></div>
@@ -164,7 +172,7 @@
   // Put the card at the bottom of every scrolling page (not the full-screen 3D explorer).
   (function () {
     var tpl = document.getElementById('tpl-portfolio-card');
-    ['view-overview', 'view-applications', 'view-structure', 'view-ideas'].forEach(function (id) {
+    ['view-overview', 'view-system', 'view-applications', 'view-structure', 'view-ideas'].forEach(function (id) {
       var sec = document.getElementById(id);
       if (sec && tpl) sec.appendChild(tpl.content.cloneNode(true));
     });
@@ -187,6 +195,7 @@
 <script src="data/ideas.js"></script>
 <script src="data/applications.js"></script>
 <script src="data/structure-tree.js"></script>
+<script src="data/system-stack.js"></script>
 
 <!-- 3D explorer -->
 <script src="js/figure2d.js"></script>
@@ -198,6 +207,8 @@
 <script src="js/applications-view.js"></script>
 <script src="js/tree-view.js"></script>
 <script src="js/ideas-view.js"></script>
+<script src="js/system-view.js"></script>
+<script src="js/compute-steps.js"></script>
 
 <!-- Vercel Web Analytics (cookieless; stats are visible only in the owner's Vercel dashboard) -->
 <script>

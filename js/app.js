@@ -389,7 +389,7 @@ function bindControls() {
 }
 
 // ============ TOP-LEVEL VIEW SWITCHING ============
-const VIEWS = ['overview', 'explorer', 'applications', 'structure', 'ideas'];
+const VIEWS = ['overview', 'explorer', 'system', 'applications', 'structure', 'ideas'];
 const LASTVIEW_KEY = 'advPkg.lastView';
 let activeView = 'overview';
 let explorerScenePrimed = false; // Three.js scene is only init'd once, lazily, on first explorer visit
@@ -413,6 +413,7 @@ function switchView(viewName, opts) {
     // Canvas was possibly hidden (display:none) while resizing/measuring — fix size now.
     requestAnimationFrame(() => { if (window.PkgScene) window.PkgScene.resize(); });
   }
+  if (window.SystemView) { if (viewName === 'system') window.SystemView.show(); else window.SystemView.hide(); }
   if (!opts.silent) window.scrollTo(0, 0);
   syncHash();
 }
@@ -500,6 +501,7 @@ function currentHash() {
     const pkg = PACKAGES[activePkgIdx];
     return '#/explorer/' + (pkg ? pkg.id : '') + (activeElementId ? '/' + activeElementId : '');
   }
+  if (activeView === 'system' && window.SystemView) return '#/system/' + window.SystemView.subpath();
   return '#/' + activeView;
 }
 
@@ -521,7 +523,7 @@ function syncHash() {
 function parseHash(hash) {
   const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (!parts.length || VIEWS.indexOf(parts[0]) === -1) return null;
-  return { view: parts[0], pkg: parts[1] || null, el: parts[2] || null };
+  return { view: parts[0], pkg: parts[1] || null, el: parts[2] || null, step: parts[3] || null };
 }
 
 function applyRoute(route) {
@@ -535,7 +537,10 @@ function applyRoute(route) {
       window.PkgScene.selectElement(null);
       renderInfoEmpty();
     }
-  } else switchView(route.view, { silent: true });
+  } else {
+    switchView(route.view, { silent: true });
+    if (route.view === 'system' && window.SystemView && route.pkg) window.SystemView.route(route.pkg, route.el, route.step);
+  }
   // goToPackage selects the component on the next frame — release after it
   requestAnimationFrame(() => setTimeout(() => {
     routeSuppress = false;
@@ -548,6 +553,7 @@ window.addEventListener('popstate', () => applyRoute(parseHash(location.hash)));
 
 window.AppNav = {
   switchView,
+  syncHash,
   goToPackage,
   getActiveView: () => activeView,
   listPackages: () => PACKAGES.map(p => ({ id: p.id, name: p.name, short: p.short }))
