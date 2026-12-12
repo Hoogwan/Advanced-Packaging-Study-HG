@@ -685,7 +685,15 @@
   }
   function hide() { running = false; }
 
-  window.SystemView = { show, hide, route, subpath, go, toStep, setApp, app: () => APP, levels: () => levels };
+  // jump to a level by id and, for 2D levels, to a step/chapter (used by the linked journey)
+  function goTo(id, sub) {
+    const i = levels.findIndex(l => l.id === id);
+    if (i < 0) return;
+    const L = levels[i];
+    if (L.mode === '2d' && window.System2D && sub != null) window.System2D.select(L.view2d, sub);
+    if (i !== level) go(i);
+  }
+  window.SystemView = { show, hide, route, subpath, go, goTo, toStep, setApp, app: () => APP, levels: () => levels, levelId: () => levels[level] && levels[level].id };
   // geometry kit for the other applications' levels (js/system-builders-more.js)
   window.StackKit = { C, mat, box, pipe, ball, target, level0, BUILD, gate: () => gateOn };
 

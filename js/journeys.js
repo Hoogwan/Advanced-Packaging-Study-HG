@@ -40,21 +40,23 @@
       </div>`;
     root.querySelector('.cs-prev').addEventListener('click', () => { move(-1); userTouched(); });
     root.querySelector('.cs-next').addEventListener('click', () => { move(1); userTouched(); });
-    root.querySelector('.cs-play').addEventListener('click', () => { playing = !playing; t0 = performance.now(); paintCtl(); });
+    root.querySelector('.cs-play').addEventListener('click', () => { playing = !playing; t0 = performance.now(); paintCtl(); if (playing) link(); });
     renderPath();
     open(0, -1, 0);
+    // the system view may already be on a linked step (e.g. opened straight on the adventure)
+    setTimeout(() => { const cur = window.System2D && window.System2D.current(); if (cur && window.SystemSync) window.SystemSync.onSub(cur.kind, cur.sub, false); }, 0);
   }
 
   function renderPath() {
     if (!J) return;
-    root.querySelector('.jy-intro').innerHTML = `<b>Input:</b> ${esc(J.input)} <span>→</span> <b>Output:</b> ${esc(J.output)}`;
+    root.querySelector('.jy-intro').innerHTML = `<b>Input:</b> ${esc(J.input)} <span>→</span> <b>Output:</b> ${esc(J.output)}${J.stages.some(x => x.sys) ? '<em class="jy-linked">↕ linked with the system view above</em>' : ''}`;
     const path = root.querySelector('.jy-path');
     path.innerHTML = J.stages.map((st, i) => `
       ${i ? '<span class="jy-arrow" aria-hidden="true">›</span>' : ''}
       <button class="jy-stage is-${st.dir}" role="tab" data-i="${i}" title="${esc(DIR[st.dir])}">
         <i>${ARROW[st.dir]}</i><b>${i + 1}</b><span>${esc(st.short)}</span>
       </button>`).join('');
-    path.querySelectorAll('.jy-stage').forEach(b => b.addEventListener('click', () => { open(+b.dataset.i, -1, 0); userTouched(); }));
+    path.querySelectorAll('.jy-stage').forEach(b => b.addEventListener('click', () => { open(+b.dataset.i, -1, 0); userTouched(); link(); }));
   }
 
   // stage i; d = -1 for the journey view, else the deep-dive frame index
@@ -80,7 +82,7 @@
     const n = inDeep ? st.deep.frames.length : J.stages.length;
     const cur = inDeep ? fi : si;
     dots.innerHTML = Array.from({ length: n }, (_, k) => `<button class="cs-dot${k === cur ? ' is-active' : ''}" data-k="${k}" aria-label="${inDeep ? 'Frame' : 'Stage'} ${k + 1}"></button>`).join('');
-    dots.querySelectorAll('.cs-dot').forEach(b => b.addEventListener('click', () => { inDeep ? open(si, 0, +b.dataset.k) : open(+b.dataset.k, -1, 0); userTouched(); }));
+    dots.querySelectorAll('.cs-dot').forEach(b => b.addEventListener('click', () => { inDeep ? open(si, 0, +b.dataset.k) : (open(+b.dataset.k, -1, 0), link()); userTouched(); }));
 
     const lv = (window.SYSTEM_STACK[app].levels || []).find(l => l.id === st.level);
     const acts = root.querySelector('.jy-actions');
@@ -136,6 +138,7 @@
       return;
     }
     open((si + d + J.stages.length) % J.stages.length, -1, 0);
+    link();
   }
 
   function paintCtl() {
@@ -157,8 +160,38 @@
     if (!visible() || !root) return;
     const t = Math.max(0, (now - t0) / 1000);
     if (tick) tick(t);
-    if (playing && now - t0 > AUTO) { if (deep >= 0) open(si, -1, 0); move(1); }
+    if (playing && now - t0 > AUTO && !drivenBySystem()) { if (deep >= 0) open(si, -1, 0); move(1); }
   }
+
+  /* ---------- link with the system view (Part 01) ---------- */
+  let linking = false;
+  function link() {
+    const st = J && J.stages[si];
+    if (!st || !st.sys || !window.SystemView || window.SystemView.app() !== app) return;
+    linking = true;
+    window.SystemView.goTo(st.sys.level, st.sys.subs ? st.sys.subs[0] : null);
+    if (window.System2D && st.sys.subs && playing) window.System2D.setPlaying(true);
+    linking = false;
+  }
+  // while the journey plays, a stage with several system steps advances when the system view does
+  function drivenBySystem() {
+    const st = J && J.stages[si], cur = window.System2D && window.System2D.current();
+    return !!(st && st.sys && st.sys.subs && cur && cur.playing && window.SystemView && window.SystemView.levelId() === st.sys.level);
+  }
+  window.SystemSync = {
+    onSub(kind, sub, auto) {
+      if (linking || !J || !window.SystemView || window.SystemView.app() !== app) return;
+      const lv = window.SystemView.levelId();
+      const j = J.stages.findIndex(x => x.sys && x.sys.level === lv && x.sys.subs && x.sys.subs.indexOf(sub) !== -1);
+      if (playing && auto) {
+        if (j === si) return;
+        if (j > si) { open(j, -1, 0); return; }
+        move(1);                       // the system view moved past this stage
+        return;
+      }
+      if (j >= 0 && j !== si) open(j, -1, 0);
+    }
+  };
 
   function setApp(id) {
     if (!journeys()[id] || id === app) return;

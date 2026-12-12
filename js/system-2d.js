@@ -250,7 +250,7 @@
   const W = 0.75, X = 1.25, C0 = 0.5, PRODUCT = fp16(W * X), RESULT = W * X + C0;
   const CH = [
     {
-      id: 'cell', sec: [[296, 346], [296, 350]], top: [[296, 112]], ref: 'package', name: 'A DRAM cell',
+      id: 'cell', cycle: 7, beats: [[0, 'Stored: the capacitor holds a 1 — waiting to be read'], [0.2, 'The wordline opens the access transistor'], [0.3, 'Charge sharing: an electron flows in from the bitline'], [0.5, 'The bitline rises by a tiny δ — that is the signal']], sec: [[296, 346], [296, 350]], top: [[296, 112]], ref: 'package', name: 'A DRAM cell',
       text: 'Our bit, a 1, is stored as charge on a tiny capacitor in an HBM DRAM die. When the wordline opens the access transistor, electron #1 hops in from the bitline — the cell shares its charge and the bitline voltage rises by a small δ. That disturbance, not the electron, is the message.',
       draw(s) {
         R(s, 60, 360, 780, 170, '#e6dcc0'); T(s, 820, 520, 'silicon (DRAM die)', { anchor: 'end', size: 11, fill: K.mid });
@@ -281,7 +281,7 @@
       }
     },
     {
-      id: 'sense', sec: [[296, 350], [300, 356]], top: [[300, 112]], ref: 'package', name: 'The sense amplifier',
+      id: 'sense', cycle: 6, beats: [[0, 'The tiny δ travels along the bitline to the sense amplifier'], [0.45, 'The sense amplifier latches: it amplifies δ into a full-size 1'], [0.7, 'The full 1 leaves on the data line toward the TSVs']], sec: [[296, 350], [300, 356]], top: [[300, 112]], ref: 'package', name: 'The sense amplifier',
       text: 'The small δ travels along the bitline as a wave and reaches the sense amplifier — two cross-coupled inverters. Electron #2 is pulled through one of its n-transistors, the latch tips over, and the tiny δ becomes a full-size 1 on the data line toward the TSVs.',
       draw(s) {
         L(s, 80, 160, 500, 160, C.cu, 8); L(s, 80, 380, 500, 380, C.cu, 8);
@@ -308,7 +308,7 @@
       }
     },
     {
-      id: 'tsv', sec: [[290, 356], [290, 414]], top: [[290, 112]], ref: 'package', name: 'Down the TSV',
+      id: 'tsv', cycle: 3.25, beats: [[0, 'Down a TSV: the bit drops through the DRAM dies to the base die']], sec: [[290, 356], [290, 414]], top: [[290, 112]], ref: 'package', name: 'Down the TSV',
       text: 'Through-silicon vias are copper columns through every DRAM die, each wrapped in a thin oxide liner. The signal rides down as a wave in that dielectric, hopping die to die through micro-bumps, until it reaches the base die at the bottom of the stack.',
       draw(s) {
         for (let k = 0; k < 5; k++) { const y = 60 + k * 86; R(s, 200, y, 500, 60, k % 2 ? '#8f9aa6' : '#7d8794', { stroke: 'none' }); T(s, 190, y + 36, k === 4 ? 'base die' : `DRAM die ${8 - k}`, { anchor: 'end', size: 11, weight: 600 }); }
@@ -325,7 +325,7 @@
       }
     },
     {
-      id: 'interposer', sec: [[290, 414], [310, 426], [336, 438]], top: [[300, 112], [336, 112]], ref: 'package', name: 'Across the interposer',
+      id: 'interposer', cycle: 2.9, beats: [[0, 'Across the interposer: the bit travels as a wave in the dielectric — the electrons barely move']], sec: [[290, 414], [310, 426], [336, 438]], top: [[300, 112], [336, 112]], ref: 'package', name: 'Across the interposer',
       text: 'A driver in the base die pushes the bit onto a wire in the interposer. Between that wire and the ground plane below it is dielectric — and that is where the energy travels, as an electromagnetic wave. The electrons in the copper barely move.',
       draw(s) {
         R(s, 60, 80, 120, 140, '#7d8794'); T(s, 120, 70, 'HBM base die', { anchor: 'middle', size: 11, weight: 600 });
@@ -342,7 +342,7 @@
       }
     },
     {
-      id: 'bus', sec: [[336, 438], [352, 426]], top: [[336, 112], [345, 112]], ref: 'package', name: 'A very wide road',
+      id: 'bus', cycle: 2, beats: [[0, 'Many bits cross the silicon bridge side by side — 1,024 per HBM3E stack']], sec: [[336, 438], [352, 426]], top: [[336, 112], [345, 112]], ref: 'package', name: 'A very wide road',
       text: 'Ours is not the only bit. Each HBM3E stack talks over 1,024 data lines at once, routed through the silicon bridge under the die edges — a whole word, and many more, crossing side by side.',
       draw(s) {
         R(s, 60, 90, 160, 380, C.hbm); T(s, 140, 80, 'HBM base die (PHY)', { anchor: 'middle', size: 11, weight: 600 });
@@ -356,7 +356,7 @@
       }
     },
     {
-      id: 'beol', sec: [[352, 426], [366, 416], [372, 410]], top: [[350, 112], [372, 112]], ref: 'die', name: 'Down the BEOL',
+      id: 'beol', cycle: 6.25, beats: [[0, 'Into the compute die: down from the micro-bump through the metal layers'], [0.42, 'A repeater refreshes the signal on a long, thin wire'], [0.8, 'Bottom metal reached — just above the transistors']], sec: [[352, 426], [366, 416], [372, 410]], top: [[350, 112], [372, 112]], ref: 'die', name: 'Down the BEOL',
       text: 'Into the compute die. (Drawn upright here; in the package the die is flipped and this wiring faces down.) The signal drops from the bump through thick top-metal layers into ever thinner ones, via by via. Thin wires have more resistance, so long runs need repeaters — small inverters that refresh the signal.',
       draw(s) {
         el('circle', { cx: 450, cy: 46, r: 18, fill: '#b9bcc0', stroke: K.mid }, s); T(s, 478, 50, 'micro-bump', { size: 11 });
@@ -377,7 +377,7 @@
       }
     },
     {
-      id: 'gate', sec: [[374, 408], [380, 406]], top: [[380, 112]], ref: 'transistor', name: 'Into a transistor',
+      id: 'gate', cycle: 6, beats: [[0, 'The signal arrives at a transistor gate'], [0.35, 'Gate charged: a channel forms and electrons flow from source to drain']], sec: [[374, 408], [380, 406]], top: [[380, 112]], ref: 'transistor', name: 'Into a transistor',
       text: 'The signal arrives at a gate. Charging the gate pulls electrons into the channel under it — electron #6 among them — and the transistor turns on: electrons flow from source to drain. This transistor sits in a NAND gate, in an adder, in a tensor core.',
       draw(s) {
         R(s, 60, 330, 780, 200, '#e6dcc0');
@@ -403,7 +403,7 @@
       }
     },
     {
-      id: 'compute', sec: [[380, 404], [400, 400]], top: [[394, 112], [400, 112]], ref: 'transistor', name: 'Switches compute',
+      id: 'compute', cycle: 3.6, beats: [[0, 'Gates wired as multipliers and adders compute 1.25 × 0.75 + 0.5'], [0.5, 'The result is a new pattern of charged and discharged nodes']], sec: [[380, 404], [400, 400]], top: [[394, 112], [400, 112]], ref: 'transistor', name: 'Switches compute',
       text: `Many such switches, wired as adders and multipliers, compute ${X} × ${W} = ${W * X} and add it to ${C0}: ${RESULT}. The answer is again a pattern of bits — each one a node that is either charged (1) or discharged (0).`,
       draw(s) {
         T(s, 450, 60, `${X} × ${W} + ${C0} = ${RESULT}`, { anchor: 'middle', serif: true, weight: 700, size: 22 });
@@ -422,7 +422,7 @@
       }
     },
     {
-      id: 'return', sec: [[400, 410], [366, 416], [352, 426], [336, 438], [310, 426], [290, 414], [290, 356]], top: [[394, 112], [336, 112], [300, 112]], ref: 'package', name: 'The result climbs back',
+      id: 'return', cycle: 5.5, beats: [[0, 'The result climbs back: up the BEOL, across the bridge, up a TSV']], sec: [[400, 410], [366, 416], [352, 426], [336, 438], [310, 426], [290, 414], [290, 356]], top: [[394, 112], [336, 112], [300, 112]], ref: 'package', name: 'The result climbs back',
       text: 'The result bits now travel the same road in reverse: up the BEOL, out through a micro-bump, across the bridge as a wave in the dielectric, into the HBM base die and up a TSV. Different electrons, same relay.',
       draw(s) {
         R(s, 520, 300, 300, 60, C.die); R(s, 520, 360, 300, 18, '#6c7a8a', { stroke: 'none' }); T(s, 670, 336, 'compute die', { anchor: 'middle', size: 11, fill: '#fff' });
@@ -439,7 +439,7 @@
       }
     },
     {
-      id: 'write', sec: [[290, 356], [296, 346]], top: [[296, 112]], ref: 'package', name: 'Written into a cell',
+      id: 'write', cycle: 7, beats: [[0, 'The write driver holds the bitline at VDD'], [0.15, 'The wordline opens: electrons leave the storage node'], [0.78, 'Stored: 1 — until the next refresh']], sec: [[290, 356], [296, 346]], top: [[296, 112]], ref: 'package', name: 'Written into a cell',
       text: 'To store a 1, the write driver holds the bitline at VDD and the wordline opens: electrons are pulled out of the storage node (electron #8 leaves) until the capacitor sits at VDD. The wordline closes and the bit stays — until the next refresh.',
       draw(s) {
         R(s, 60, 360, 780, 170, '#e6dcc0');
@@ -490,6 +490,10 @@
     const [ax, ay] = secXY([cx - fw / 2, cy + fh / 2]), [bx, by] = secXY([cx + fw / 2, cy + fh / 2]);
     el('line', { x1: ax, y1: ay, x2: 8, y2: 350, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
     el('line', { x1: bx, y1: by, x2: 892, y2: 350, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
+    const cap = el('g', {}, svg);
+    el('rect', { x: 150, y: 288, width: 600, height: 34, rx: 17, fill: '#fff', stroke: C.red, 'stroke-width': 1.4 }, cap);
+    T(cap, 176, 310, 'NOW ›', { size: 12, weight: 700, fill: C.red });
+    const capT = T(cap, 226, 310, '', { size: 13, weight: 600 });
     const mk = el('circle', { r: 5.5, fill: C.red, stroke: '#fff', 'stroke-width': 1.5 }, gs);
     const mkT = el('circle', { r: 6, fill: C.red, stroke: '#fff', 'stroke-width': 1.5 }, gt);
     const seg = c.sec.length > 1 ? c.sec : [c.sec[0], c.sec[0]];
@@ -500,6 +504,9 @@
       mk.setAttribute('cx', x); mk.setAttribute('cy', y); mkT.setAttribute('cx', xt); mkT.setAttribute('cy', yt);
       trail.setAttribute('points', done.concat([[x, y]]).map(p => p.join(',')).join(' '));
       trailT.setAttribute('points', doneTop.concat([[xt, yt]]).map(p => p.join(',')).join(' '));
+      const f = (t % c.cycle) / c.cycle;
+      let b = c.beats[0][1]; c.beats.forEach(([at, txt]) => { if (f >= at) b = txt; });
+      if (capT.textContent !== b) capT.textContent = b;
     };
   }
 
@@ -515,8 +522,11 @@
   function mount(kind, ctx) {
     kit();
     unmount();
-    st = { kind, ctx, sub: 0, playing: kind !== 'tray', tick: null, t0: performance.now(), raf: 0, info: null };
+    const sub0 = pending && pending.kind === kind ? pending.sub : 0;
+    pending = null;
+    st = { kind, ctx, sub: sub0, playing: kind !== 'tray', tick: null, t0: performance.now(), raf: 0, info: null };
     draw();
+    notify(false);
     st.raf = requestAnimationFrame(loop);
   }
   function unmount() { if (st) { cancelAnimationFrame(st.raf); if (st.ctx && st.ctx.host) st.ctx.host.innerHTML = ''; } st = null; }
@@ -535,6 +545,8 @@
         pkgTop(svg); pkgSection(svg);
         const top = packets(svg, 1, C.red, 6), sec = packets(svg, 1, C.red, 5), many = packets(svg, 8, C.red, 3.5);
         const glow = el('rect', { x: G.dieL[0], y: 66, width: G.dieR[1] - G.dieL[0], height: 156, fill: C.red, opacity: 0 }, svg);
+        el('rect', { x: 230, y: 272, width: 440, height: 26, rx: 13, fill: '#fff', stroke: C.red, 'stroke-width': 1.2 }, svg);
+        T(svg, 246, 290, `NOW › ${st.sub + 1}. ${FLOW[st.sub].name}`, { size: 12, weight: 700, fill: C.red });
         const hit = el('rect', { x: G.hbmL[0], y: 60, width: G.hbmR[1] - G.hbmL[0], height: 170, fill: 'transparent', style: 'cursor:pointer' }, svg);
         hit.addEventListener('click', () => st.ctx.go(1));
         st.tick = t => {
@@ -573,12 +585,21 @@
   }
   const count = () => st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
 
-  function setSub(i, auto) {
+  function setSub(i, auto, quiet) {
     if (!st) return;
     if (!auto) st.playing = false;
     st.sub = i;
     draw(st.kind === 'adventure');
+    if (!quiet) notify(auto);
   }
+  let pending = null;
+  function notify(auto) { const S = window.SystemSync; if (S && S.onSub && st) S.onSub(st.kind, st.sub, auto); }
+  // called by the linked journey (Part 02)
+  function select(kind, sub) {
+    if (st && st.kind === kind) { if (st.sub !== sub) setSub(sub, true, true); }
+    else pending = { kind, sub };
+  }
+  function setPlaying(on) { if (st && st.kind !== 'tray') { st.playing = on; st.t0 = performance.now(); renderInfo(); } }
 
   // the panel under the level text: tabs / steps / chapters
   function attachInfo(box) { if (!st) return; st.info = box; renderInfo(); }
@@ -603,5 +624,5 @@
     box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => setSub(+b.dataset.i)));
   }
 
-  window.System2D = { mount, unmount, attachInfo, chapters: () => CH.map(c => c.id), physics: { V_FRAC, VDRIFT, RATIO } };
+  window.System2D = { mount, unmount, attachInfo, select, setPlaying, current: () => st ? { kind: st.kind, sub: st.sub, playing: st.playing } : null, chapters: () => CH.map(c => c.id), physics: { V_FRAC, VDRIFT, RATIO } };
 })();

@@ -2358,3 +2358,5 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 .sy-stage.is-2d.is-adv .sy-2d { right: 0; }
 .sy-stage.is-2d.is-adv .sy-canvas, .sy-stage.is-2d.is-adv::after { display: none; }
 @media (max-width: 860px) { .sy-stage.is-2d.is-adv { height: 560px; } }
+
+.jy-linked { display: inline-block; margin-left: 12px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--signal); }
