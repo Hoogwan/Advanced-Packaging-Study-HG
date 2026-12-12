@@ -557,8 +557,9 @@
   function mount(kind, ctx) {
     kit();
     unmount();
-    const sub0 = pending && pending.kind === kind ? pending.sub : 0;
-    pending = null;
+    const mine = pending && pending.kind === kind;
+    const sub0 = mine ? pending.sub : 0;
+    if (mine) pending = null;   // a pending step for another view waits for that view
     st = { kind, ctx, sub: sub0, playing: kind !== 'tray', tick: null, t0: performance.now(), raf: 0, info: null };
     draw();
     notify(false);

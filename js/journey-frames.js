@@ -1024,6 +1024,28 @@
     }
   };
 
+  // one-line "in numbers" notes for the AI stages (shown in the system view's text panel)
+  (function () {
+    const nib = b => b.match(/.{4}/g).join(' ');
+    const FS = fp16(SUM);
+    const NUM = {
+      server: 'One GB200 compute tray: 2 Grace CPUs + 4 Blackwell GPUs.',
+      layers: 'Attention = softmax(Q·Kᵀ / √d) · V — almost all of it multiply-and-add.',
+      cell: `FP16 = 1 sign + 5 exponent + 10 fraction bits: ${W} → ${FW.bits[0]} · ${FW.bits.slice(1, 6)} · ${FW.bits.slice(6)} = ${FW.hex}.`,
+      sense: 'Before: bitline = VDD/2 + δ, reference = VDD/2. After: bitline → VDD (a 1), reference → 0.',
+      tsv: `The 16 bits on their way down: ${nib(FW.bits)}.`,
+      interposer: '1,024 data bits per stack in HBM3 and HBM3E; 2,048 in HBM4.',
+      phy: `Bits are caught on both edges of the strobe (double data rate). Register: ${nib(FW.bits)} = ${FW.hex} = ${W}.`,
+      tensor: 'Volta V100 tensor core: D = A × B + C on 4 × 4 tiles — 64 multiply-adds every clock.',
+      transistors: 'A CMOS NAND gate is 4 transistors; an inverter is 2.',
+      compute: `Exponents: ${FX.bits.slice(1, 6)} + ${FW.bits.slice(1, 6)} = ${FX.E + FW.E}, minus the bias 15 = ${FX.E + FW.E - 15}. Fractions: 1.01₂ × 1.1₂ = 1.111₂ (${(1 + FX.m / 1024) * (1 + FW.m / 1024)}), × 2^(${FX.E + FW.E - 15} − 15) = ${W * X}. Plus ${C0} = ${SUM}.`,
+      writeback: `Our result on its way: ${SUM} = ${FS.hex}.`,
+      store: `${SUM} → ${nib(FS.bits)} = ${FS.hex}: a charged cell for each 1.`,
+      next: 'Softmax: pᵢ = e^zᵢ / Σ e^zⱼ, so all the probabilities add up to 1.'
+    };
+    window.JOURNEYS.ai.stages.forEach(s => { if (NUM[s.id]) s.num = NUM[s.id]; });
+  })();
+
   // expose the computed values for tests
   window.JourneyCheck = { FW, FX, FP, SUM, ripple: ripple(FX.E, FW.E, 5), CODE, BAD, SYN, FIXED, pixelBad: pixelFrom(BAD), counts };
 })();

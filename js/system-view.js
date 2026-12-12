@@ -125,7 +125,8 @@
     updateGateBtn();
 
     const CSx = window.ComputeSteps;
-    const si = CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
+    const mergedJ = !!(CSx && CSx.merged);   // journey text shown here instead of in Part 02
+    const si = !mergedJ && CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
     const stName = si >= 0 ? CSx.names[si] : '';
     root.querySelector('.sy-info').innerHTML = `
       <div class="sy-info-n">Level ${level + 1} of ${levels.length}</div>
@@ -134,12 +135,14 @@
       ${L.points.length ? `<dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>` : ''}
       <p class="sy-next">${esc(L.next)}</p>
       ${L.mode === '2d' ? '<div class="sy-2d-info"></div>' : ''}
+      ${mergedJ ? '<div class="sy-journey"></div>' : ''}
       <div class="sy-actions">
         ${si >= 0 ? `<button class="sy-act sy-to-step" data-step="${si + 1}"><b>Journey stage ${si + 1}</b>${esc(stName)} ↓</button>` : ''}
         ${L.explorer ? `<a class="sy-act" href="#/explorer/${esc(L.explorer)}" data-pkg="${esc(L.explorer)}">Open the package in the 3D Explorer →</a>` : ''}
       </div>`;
     root.querySelectorAll('.sy-to-step').forEach(b => b.addEventListener('click', () => toStep(+b.dataset.step)));
     if (L.mode === '2d' && window.System2D) window.System2D.attachInfo(root.querySelector('.sy-2d-info'));
+    if (CSx && CSx.attach) CSx.attach(root.querySelector('.sy-journey'), L.id);
     root.querySelectorAll('.sy-info [data-pkg]').forEach(a => a.addEventListener('click', e => {
       e.preventDefault(); if (window.AppNav) window.AppNav.goToPackage(a.dataset.pkg);
     }));
@@ -297,14 +300,23 @@
   }
 
   // Fly toward the clicked part, fade, swap the scene.
+  let queued = -1;   // a level asked for during a transition (e.g. quick clicks in the journey)
+  function landed() {
+    fadeOff();
+    transitioning = false;
+    if (queued >= 0) { const q = queued; queued = -1; if (q !== level) go(q); }
+  }
+  function fadeOff() { const f = root && root.querySelector('.sy-fade'); if (f) f.classList.remove('is-on'); }
   function go(i, fromObj) {
-    if (i < 0 || i >= levels.length || i === level || transitioning) return;
+    if (i < 0 || i >= levels.length) return;
+    if (transitioning) { queued = i; return; }
+    if (i === level) return;
     if (!built) { level = i; renderInfo(); sync(); return; }
     transitioning = true;
     const fade = root.querySelector('.sy-fade');
     if (levels[i].mode === '2d' || levels[level].mode === '2d') {
       fade.classList.add('is-on');
-      setTimeout(() => { level = i; loadLevel(level); renderInfo(); sync(); setTimeout(() => { fade.classList.remove('is-on'); transitioning = false; }, 60); }, 260);
+      setTimeout(() => { level = i; loadLevel(level); renderInfo(); sync(); setTimeout(landed, 60); }, 260);
       return;
     }
     const start = camera.position.clone();
@@ -329,7 +341,7 @@
         loadLevel(level);
         renderInfo();
         sync();
-        setTimeout(() => { fade.classList.remove('is-on'); transitioning = false; }, 60);
+        setTimeout(landed, 60);
       }
     })(s);
   }
@@ -691,7 +703,7 @@
     if (i < 0) return;
     const L = levels[i];
     if (L.mode === '2d' && window.System2D && sub != null) window.System2D.select(L.view2d, sub);
-    if (i !== level) go(i);
+    if (transitioning) queued = i; else if (i !== level) go(i);
   }
   window.SystemView = { show, hide, route, subpath, go, goTo, toStep, setApp, app: () => APP, levels: () => levels, levelId: () => levels[level] && levels[level].id };
   // geometry kit for the other applications' levels (js/system-builders-more.js)

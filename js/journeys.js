@@ -10,14 +10,21 @@
 
   let root, app = 'ai', J = null;
   let si = 0, deep = -1, tick = null, t0 = 0, raf = 0, playing = false, touched = false;
+  // "merged" journeys (every stage linked to the system view) have no Part 02 section:
+  // their text lives in the system view's side panel (a slot given by attach()).
+  let slot = null;
+  const merged = () => { if (!J) J = journeys()[app] || null; return !!(J && J.stages.every(s => s.sys)); };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const journeys = () => window.JOURNEYS || {};
+
+  function showSection() { const sec = document.getElementById('sy-follow'); if (sec) sec.hidden = merged(); }
 
   function render() {
     root = document.getElementById('compute-steps-root');
     if (!root) return;
     J = journeys()[app];
+    showSection();
     root.innerHTML = `
       <div class="jy-intro"></div>
       <div class="jy-path" role="tablist" aria-label="Journey stages"></div>
@@ -40,9 +47,10 @@
       </div>`;
     root.querySelector('.cs-prev').addEventListener('click', () => { move(-1); userTouched(); });
     root.querySelector('.cs-next').addEventListener('click', () => { move(1); userTouched(); });
-    root.querySelector('.cs-play').addEventListener('click', () => { playing = !playing; t0 = performance.now(); paintCtl(); if (playing) link(); });
+    root.querySelector('.cs-play').addEventListener('click', togglePlay);
     renderPath();
     open(0, -1, 0);
+    if (merged() && slot && window.SystemView) attach(slot, window.SystemView.levelId());
     // the system view may already be on a linked step (e.g. opened straight on the adventure)
     setTimeout(() => { const cur = window.System2D && window.System2D.current(); if (cur && window.SystemSync) window.SystemSync.onSub(cur.kind, cur.sub, false); }, 0);
   }
@@ -61,8 +69,11 @@
 
   // stage i; d = -1 for the journey view, else the deep-dive frame index
   let fi = 0;
+  function togglePlay() { playing = !playing; t0 = performance.now(); paintCtl(); if (playing) link(); }
+
   function open(i, d, f) {
     si = i; deep = d; fi = f || 0;
+    if (merged()) { deep = -1; tick = null; t0 = performance.now(); renderSlot(); if (!raf) raf = requestAnimationFrame(loop); return; }
     const st = J.stages[si];
     const inDeep = deep >= 0;
     const fr = inDeep ? st.deep.frames[fi] : st;
@@ -141,13 +152,59 @@
     link();
   }
 
+  // the journey's text in the system view's side panel
+  function renderSlot() {
+    if (!slot || !slot.isConnected || !J) return;
+    const st = J.stages[si];
+    const w = st.where || [];
+    slot.innerHTML = `
+      <div class="jy-card">
+        <div class="jy-card-h"><b>Follow one calculation</b><span>Step ${si + 1} of ${J.stages.length} · ${esc(DIR[st.dir])}</span></div>
+        <h4 class="jy-card-t">${esc(st.title)}</h4>
+        <p class="jy-card-x">${esc(st.text)}</p>
+        ${st.num ? `<p class="jy-card-num">${esc(st.num)}</p>` : ''}
+        ${w.length ? `<p class="jy-card-w">${w.map((x, k) => k === w.length - 1 ? `<b>${esc(x)}</b>` : esc(x)).join(' <i>›</i> ')}</p>` : ''}
+        <div class="jy-card-ctl">
+          <button class="jy-c-prev" aria-label="Previous step">←</button>
+          <button class="jy-c-next" aria-label="Next step">→</button>
+          <button class="jy-c-play"></button>
+        </div>
+      </div>`;
+    slot.querySelector('.jy-c-prev').addEventListener('click', () => { move(-1); userTouched(); });
+    slot.querySelector('.jy-c-next').addEventListener('click', () => { move(1); userTouched(); });
+    slot.querySelector('.jy-c-play').addEventListener('click', togglePlay);
+    paintCtl();
+  }
+  // called by the system view each time it rebuilds its side panel
+  function attach(box, levelId) {
+    slot = box;
+    if (!box || !merged()) { if (box) box.innerHTML = ''; return; }
+    const st = J.stages[si];
+    if (wantLevel) { if (wantLevel === levelId) wantLevel = null; }   // the journey is driving: keep its stage
+    else if (levelId && st && st.sys.level !== levelId && st.level !== levelId) {
+      let j = J.stages.findIndex(x => x.sys.level === levelId);
+      if (j < 0) j = J.stages.findIndex(x => x.level === levelId);
+      if (j >= 0) { si = j; deep = -1; }
+    }
+    renderSlot();
+  }
+
   function paintCtl() {
+    const pb = slot && slot.isConnected && slot.querySelector('.jy-c-play');
+    if (pb) { pb.textContent = playing ? 'Pause' : 'Play: question → answer'; pb.classList.toggle('is-on', playing); }
+    if (!root) return;
     const b = root.querySelector('.cs-play');
     b.textContent = playing ? 'Pause' : 'Play journey';
     b.classList.toggle('is-on', playing);
   }
 
-  function userTouched() { touched = true; sync(); }
+  function userTouched() {
+    touched = true;
+    // a level change is on its way: the system view writes the address itself once it lands
+    const st = J && J.stages[si], SV = window.SystemView;
+    if (merged() && st && st.sys && SV && SV.app() === app && SV.levelId() !== st.sys.level) return;
+    sync();
+  }
   function sync() { if (window.AppNav && window.AppNav.syncHash) window.AppNav.syncHash(); }
 
   function visible() {
@@ -165,10 +222,12 @@
 
   /* ---------- link with the system view (Part 01) ---------- */
   let linking = false;
+  let wantLevel = null;   // level the journey asked the system view to go to (cleared on arrival)
   function link() {
     const st = J && J.stages[si];
     if (!st || !st.sys || !window.SystemView || window.SystemView.app() !== app) return;
     linking = true;
+    wantLevel = window.SystemView.levelId() !== st.sys.level ? st.sys.level : null;
     window.SystemView.goTo(st.sys.level, st.sys.subs ? st.sys.subs[0] : null);
     if (window.System2D && st.sys.subs && playing) window.System2D.setPlaying(true);
     linking = false;
@@ -189,14 +248,17 @@
         move(1);                       // the system view moved past this stage
         return;
       }
-      if (j >= 0 && j !== si) open(j, -1, 0);
+      const cs = J.stages[si];
+      if (cs && cs.sys && cs.sys.level !== lv) return;   // the journey is ahead: the view is still on its way
+      if (j >= 0 && j !== si) { open(j, -1, 0); if (touched) sync(); }
     }
   };
 
   function setApp(id) {
     if (!journeys()[id] || id === app) return;
-    app = id; J = journeys()[id]; touched = false; playing = false;
+    app = id; J = journeys()[id]; touched = false; playing = false; si = 0;
     if (!root) return;
+    showSection();
     renderPath();
     open(0, -1, 0);
   }
@@ -204,10 +266,12 @@
   window.ComputeSteps = {
     get names() { return J ? J.stages.map(s => s.short) : []; },
     setApp,
+    attach,
+    get merged() { return merged(); },
     reset() { touched = false; },
     show(n, silent) {
       if (!root) render();
-      if (n >= 1 && n <= J.stages.length) { open(n - 1, -1, 0); touched = true; if (!silent) sync(); }
+      if (n >= 1 && n <= J.stages.length) { open(n - 1, -1, 0); touched = true; if (merged()) link(); if (!silent) sync(); }
     },
     current() { return touched ? si + 1 : 0; },
     // first stage that happens at a 3D level (for the level panel's button)

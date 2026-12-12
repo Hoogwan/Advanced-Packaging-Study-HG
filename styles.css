@@ -2364,3 +2364,23 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 .cs-dots { flex-wrap: wrap; min-width: 0; flex: 1; row-gap: 5px; }
 .cs-dot { width: 12px; }
 .cs-dot.is-active { width: 22px; }
+
+/* Follow one calculation, merged into the system view's side panel (AI) */
+#sy-follow[hidden] { display: none; }
+.sy-journey:empty { display: none; }
+.sy-journey { margin: 4px 0 16px; }
+.jy-card { border-top: 2px solid var(--signal); padding-top: 10px; }
+.jy-card-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.jy-card-h b { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.jy-card-h span { font-size: 12px; color: var(--ink-soft); }
+.jy-card-t { font-family: var(--serif); font-size: 19px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.25; margin: 0 0 6px; }
+.jy-card-x { font-size: 13.5px; line-height: 1.6; color: var(--ink); margin: 0 0 8px; }
+.jy-card-num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.55; color: var(--ink); background: var(--paper, #f6f5f0); border-left: 2px solid var(--signal); padding: 7px 10px; margin: 0 0 8px; }
+.jy-card-w { font-size: 12px; color: var(--ink-soft); margin: 0 0 10px; line-height: 1.5; }
+.jy-card-w i { font-style: normal; color: var(--border-strong); margin: 0 2px; }
+.jy-card-w b { color: var(--ink); font-weight: 600; }
+.jy-card-ctl { display: flex; gap: 8px; align-items: center; }
+.jy-card-ctl button { font-family: var(--sans); font-size: 12.5px; font-weight: 600; background: #fff; border: 1px solid var(--border-strong); border-radius: 999px; padding: 5px 12px; cursor: pointer; color: var(--ink); }
+.jy-card-ctl button:hover { border-color: var(--ink); }
+.jy-c-play { margin-left: auto; white-space: nowrap; }
+.jy-c-play.is-on { background: var(--slate); border-color: var(--slate); color: #fff; }
