@@ -125,8 +125,7 @@
     updateGateBtn();
 
     const CSx = window.ComputeSteps;
-    const mergedJ = !!(CSx && CSx.merged);   // journey text shown here instead of in Part 02
-    const si = !mergedJ && CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
+    const si = CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
     const stName = si >= 0 ? CSx.names[si] : '';
     root.querySelector('.sy-info').innerHTML = `
       <div class="sy-info-n">Level ${level + 1} of ${levels.length}</div>
@@ -135,14 +134,12 @@
       ${L.points.length ? `<dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>` : ''}
       <p class="sy-next">${esc(L.next)}</p>
       ${L.mode === '2d' ? '<div class="sy-2d-info"></div>' : ''}
-      ${mergedJ ? '<div class="sy-journey"></div>' : ''}
       <div class="sy-actions">
         ${si >= 0 ? `<button class="sy-act sy-to-step" data-step="${si + 1}"><b>Journey stage ${si + 1}</b>${esc(stName)} ↓</button>` : ''}
         ${L.explorer ? `<a class="sy-act" href="#/explorer/${esc(L.explorer)}" data-pkg="${esc(L.explorer)}">Open the package in the 3D Explorer →</a>` : ''}
       </div>`;
     root.querySelectorAll('.sy-to-step').forEach(b => b.addEventListener('click', () => toStep(+b.dataset.step)));
     if (L.mode === '2d' && window.System2D) window.System2D.attachInfo(root.querySelector('.sy-2d-info'));
-    if (CSx && CSx.attach) CSx.attach(root.querySelector('.sy-journey'), L.id);
     root.querySelectorAll('.sy-info [data-pkg]').forEach(a => a.addEventListener('click', e => {
       e.preventDefault(); if (window.AppNav) window.AppNav.goToPackage(a.dataset.pkg);
     }));
