@@ -2360,3 +2360,7 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 @media (max-width: 860px) { .sy-stage.is-2d.is-adv { height: 560px; } }
 
 .jy-linked { display: inline-block; margin-left: 12px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--signal); }
+.cs-ctl { flex-wrap: wrap; row-gap: 8px; }
+.cs-dots { flex-wrap: wrap; min-width: 0; flex: 1; row-gap: 5px; }
+.cs-dot { width: 12px; }
+.cs-dot.is-active { width: 22px; }

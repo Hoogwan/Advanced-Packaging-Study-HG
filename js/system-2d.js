@@ -570,7 +570,8 @@
       renderInfo();
       if (zoom) { svg.style.transform = 'scale(0.75)'; svg.style.opacity = '0'; requestAnimationFrame(() => { svg.style.transform = 'scale(1)'; svg.style.opacity = '1'; }); }
     };
-    if (old && zoom) { old.style.transform = 'scale(2.2)'; old.style.opacity = '0'; setTimeout(build, 280); } else build();
+    st.t0 = performance.now();
+    if (old && zoom) { st.busy = true; old.style.transform = 'scale(2.2)'; old.style.opacity = '0'; setTimeout(() => { if (st) { st.busy = false; build(); } }, 280); } else build();
   }
 
   function loop(now) {
@@ -581,7 +582,7 @@
     const t = Math.max(0, (now - st.t0) / 1000);
     if (st.tick) st.tick(t);
     const dur = st.kind === 'package' ? 4.5 : 9;
-    if (st.playing && st.kind !== 'tray' && t > dur) setSub((st.sub + 1) % count(), true);
+    if (st.playing && !st.busy && st.kind !== 'tray' && t > dur) setSub((st.sub + 1) % count(), true);
   }
   const count = () => st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
 

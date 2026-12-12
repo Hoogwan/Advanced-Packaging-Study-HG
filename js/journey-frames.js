@@ -221,6 +221,29 @@
     return t => { cycleChain(top, t, 0.6); f(t); };
   }
 
+  function storeFrame(s) {
+    const R16 = fp16(SUM);
+    const x0 = 90, dx = 37, yW = 90;
+    const wl = line(s, 60, yW, 700, yW, K.soft, 2);
+    tx(s, 56, yW + 4, 'wordline', { anchor: 'end', size: 11, fill: K.mid });
+    tx(s, 380, 40, `writing ${SUM} = FP16 ${R16.hex}`, { anchor: 'middle', mono: true, size: 14, fill: K.red });
+    const cells = R16.bits.split('').map((b, i) => {
+      const x = x0 + i * dx;
+      line(s, x, 60, x, 300, K.line, 1.5);
+      line(s, x, yW, x, 130, K.ink, 1);
+      const c = rect(s, x - 11, 130, 22, 30, { rx: 2, fill: '#fff' });
+      const d = rect(s, x - 14, 270, 28, 26, { rx: 2 });
+      tx(s, x, 330, b, { anchor: 'middle', mono: true, size: 15, weight: 700 });
+      return { c, d, b };
+    });
+    tx(s, 40, 288, 'write', { size: 10.5, fill: K.soft }); tx(s, 40, 300, 'drivers', { size: 10.5, fill: K.soft });
+    return t => {
+      const k = (t % 6) / 6, open = k > 0.25 && k < 0.85;
+      wl.setAttribute('stroke', open ? K.red : K.soft); wl.setAttribute('stroke-width', open ? 3.5 : 2);
+      cells.forEach((c, i) => { on(c.d, k > 0.1); c.c.setAttribute('fill', open && c.b === '1' ? '#f1b8bb' : k >= 0.85 && c.b === '1' ? '#f1b8bb' : '#fff'); });
+    };
+  }
+
   function aiWriteBack(s) {
     el('rect', { x: 40, y: 330, width: 680, height: 34, fill: K.si, stroke: K.mid }, s);
     tx(s, 380, 352, 'interposer / bridge', { anchor: 'middle', size: 12 });
@@ -882,31 +905,38 @@
         { id: 'prompt', sys: { level: 'datacenter' }, short: 'Your question', dir: 'input', level: 'datacenter', where: ['Your device'], title: 'You type a question', text: 'The text is split into tokens — small pieces of words. From here on, the model only ever sees numbers.', draw: aiPrompt },
         { id: 'network', sys: { level: 'datacenter' }, short: 'Internet', dir: 'down', level: 'datacenter', where: ['Internet', 'Optical fiber'], title: 'Across the internet', text: 'The tokens leave as packets, hop through routers and cross long distances as pulses of light in optical fiber, to a data center.', draw: (s, S) => aiNetwork(s, S, false) },
         { id: 'server', sys: { level: 'tray' }, short: 'Data center', dir: 'down', level: 'rack', where: ['Data center hall', 'Rack', 'Compute tray', 'GPU'], title: 'Into a rack, onto a GPU', text: 'A load balancer picks a server. Its CPU hands the tokens to the GPUs, where the model’s weights already wait in HBM.', draw: aiDatacenter },
-        { id: 'layers', sys: { level: 'package', subs: [0, 3] }, short: 'Model layers', dir: 'down', level: 'package', where: ['GPU package', 'Compute die'], title: 'Tokens become vectors, layers multiply them', text: 'Each token is looked up as a row of numbers, then passes through layer after layer. Every layer is attention plus a feed-forward network — mostly matrix multiplication.', draw: aiEmbed, deep: { title: 'One attention step with real numbers', frames: frames(AI, 0) } },
-        { id: 'hbm', sys: { level: 'adventure', subs: [0, 1, 2, 3, 4] }, short: 'HBM read', dir: 'down', level: 'package', where: ['GPU package', 'HBM stack', 'DRAM die', 'Bank', 'Row of cells'], title: 'Weights stream out of HBM', text: `To multiply, the GPU needs the weights. Follow one of them — ${W} — as 16 bits stored in DRAM cells, read by sense amplifiers and sent across the interposer.`, draw: aiHBMstage,
-          deep: { title: `The weight ${W}, from cells to the GPU`, frames: [
+        { id: 'layers', sys: { level: 'package', subs: [0, 1] }, short: 'Model layers', dir: 'down', level: 'package', where: ['GPU package', 'Compute die'], title: 'Tokens become vectors, layers multiply them', text: 'Each token is looked up as a row of numbers, then passes through layer after layer. Every layer is attention plus a feed-forward network — mostly matrix multiplication.', draw: aiEmbed, deep: { title: 'One attention step with real numbers', frames: frames(AI, 0) } },
+        { id: 'cell', sys: { level: 'adventure', subs: [0] }, short: 'DRAM cell', dir: 'down', level: 'adventure', where: ['GPU package', 'HBM stack', 'DRAM die', 'Bank', 'Row of cells'], title: `The weight ${W} sits in 16 DRAM cells`, text: `To multiply, the GPU needs the weights. Follow one of them — ${W}, stored as 16 bits (FP16 ${FW.hex}). Opening the row connects each cell to its bitline; a charged cell is a 1.`, draw: dram16,
+          deep: { title: `${W} as bits, and one cell being read`, frames: [
             { title: `${W} as 16 bits`, text: 'Neural-network weights are often stored as 16-bit floating-point numbers (FP16): 1 sign bit, 5 exponent bits, 10 fraction bits.', draw: fp16Frame, where: ['HBM stack', 'DRAM die'] },
-            { title: '16 cells, one row', text: 'Opening one wordline connects a whole row of cells to their bitlines; one sense amplifier per bitline reads the bit. (Simplified: real chips spread a word’s bits across the array, but each bit is read this way.)', draw: dram16, where: ['HBM stack', 'DRAM die', 'Bank', 'Row of cells'] },
-            ...frames(AI, 3).map(f => Object.assign({}, f, { where: ['DRAM die', 'Bank', 'One cell + its bitline'] })),
-            { title: 'Inside the sense amplifier: before', text: 'The sense amplifier is two cross-coupled inverters — four transistors. Before it is enabled, both sides sit near VDD/2 and differ only by the tiny δ from the cell.', draw: s => senseAmp(s, false), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
-            { title: 'Inside the sense amplifier: latched', text: 'When enabled, the n-transistor whose gate sees the slightly higher bitline turns on harder and pulls the reference down; that turns on the opposite p-transistor, which pulls the bitline up to VDD. Positive feedback locks the bit.', draw: s => senseAmp(s, true), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
-            ...frames(AI, 2, 1).map(f => Object.assign({}, f, { where: ['GPU package', 'HBM → interposer → GPU'] }))
+            ...frames(AI, 3, 0, 3).map(f => Object.assign({}, f, { where: ['DRAM die', 'Bank', 'One cell + its bitline'] }))
           ] } },
-        { id: 'tensor', sys: { level: 'adventure', subs: [5] }, short: 'Tensor core', dir: 'down', level: 'adventure', where: ['Compute die', 'Compute unit', 'Tensor core'], title: 'A tensor core multiplies and adds', text: `The weight meets an activation: ${X} × ${W} = ${W * X}, added to a running sum of ${C0} → ${SUM}. Tensor cores do this on small matrices, across many units at once.`, draw: aiTensor,
-          deep: { title: `${X} × ${W} + ${C0}, bit by bit`, frames: [
-            ...frames(AI, 1, 0, 3),
-            { title: 'Three jobs in one multiply', text: 'A floating-point multiply splits into a sign (XOR), an exponent (add), and a fraction (multiply). All three are done with ordinary logic.', draw: fpJobs },
-            { title: 'Fraction: shift and add', text: 'Binary multiplication is shifted copies of one number, one for each 1-bit of the other, added together.', draw: fpMant },
-            { title: 'Accumulate', text: 'The product joins the running sum — the “+ C” in D = A × B + C.', draw: accFrame }
+        { id: 'sense', sys: { level: 'adventure', subs: [1] }, short: 'Sense amp', dir: 'down', level: 'adventure', where: ['DRAM die', 'Bank', 'Sense-amplifier strip'], title: 'Sense amplifiers turn δ into full bits', text: 'Each bitline moved by only a tiny δ. One sense amplifier per bitline compares it with a reference and amplifies it to a full 0 or 1 — all 16 bits of our weight at once.', draw: s => dramScene(s, 3),
+          deep: { title: 'Inside the sense amplifier', frames: [
+            { title: 'Before: two inverters, a tiny difference', text: 'The sense amplifier is two cross-coupled inverters — four transistors. Before it is enabled, both sides sit near VDD/2 and differ only by the tiny δ from the cell.', draw: s => senseAmp(s, false), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
+            { title: 'Latched', text: 'When enabled, the n-transistor whose gate sees the slightly higher bitline turns on harder and pulls the reference down; that turns on the opposite p-transistor, which pulls the bitline up to VDD. Positive feedback locks the bit.', draw: s => senseAmp(s, true), where: ['DRAM die', 'Bank', 'Sense-amplifier strip'] },
+            ...frames(AI, 3, 3).map(f => Object.assign({}, f, { where: ['DRAM die', 'Bank', 'One cell + its bitline'] }))
           ] } },
-        { id: 'transistors', sys: { level: 'adventure', subs: [6, 7] }, short: 'Transistors', dir: 'bottom', level: 'adventure', where: ['Tensor core', 'Adder', 'Logic gate', 'Transistor'], title: 'Down to the transistors', text: 'Those adds and multiplies are networks of logic gates, and each gate is a few transistors. Every switch is electrons flowing — or not — through a channel under a gate.', draw: aiBottom,
-          deep: { title: 'An adder, a gate, a transistor', frames: [
-            { title: 'Adding the exponents', text: `The exponent add from the multiply (${bin(FX.E, 5)} + ${bin(FW.E, 5)}) runs through a chain of full adders, one per bit, each passing its carry to the next.`, draw: rippleFrame, where: ['Tensor core', 'Exponent adder'] },
-            { title: 'A full adder is gates; gates are transistors', text: 'A full adder is a few XOR, AND and OR gates — and those can all be built from NAND gates. In CMOS a NAND gate is four transistors.', draw: nandFrame, where: ['Exponent adder', 'One NAND gate'] },
+        { id: 'tsv', sys: { level: 'adventure', subs: [2] }, short: 'TSV', dir: 'down', level: 'adventure', where: ['GPU package', 'HBM stack', 'TSVs'], title: 'The bits drop down the TSVs', text: `The 16 bits of ${W} leave the DRAM die and fall through the through-silicon vias to the base die at the bottom of the stack.`, draw: s => { const tk = hbmScene(s, 1); tx(s, 560, 120, `${W} = ${FW.bits.slice(0, 8)} ${FW.bits.slice(8)}`, { anchor: 'middle', mono: true, size: 13, fill: K.red }); return tk; } },
+        { id: 'interposer', sys: { level: 'adventure', subs: [3] }, short: 'Interposer', dir: 'down', level: 'adventure', where: ['GPU package', 'Base die → interposer'], title: 'Onto the interposer', text: 'A driver in the base die launches each bit onto an interposer wire. The bit travels as a wave in the dielectric between wire and ground.', draw: aiHBMstage,
+          deep: { title: 'The HBM path step by step', frames: frames(AI, 2).map(f => Object.assign({}, f, { where: ['GPU package', 'HBM → interposer → GPU'] })) } },
+        { id: 'bridge', sys: { level: 'adventure', subs: [4] }, short: 'Bridge', dir: 'down', level: 'adventure', where: ['GPU package', 'Silicon bridge', 'Compute die PHY'], title: 'Across the bridge, into the GPU', text: 'Our 16 bits cross the silicon bridge alongside many others — 1,024 per HBM3E stack — and enter the compute die through its HBM interface.', draw: s => hbmScene(s, 3) },
+        { id: 'tensor', sys: { level: 'adventure', subs: [5] }, short: 'Tensor core', dir: 'down', level: 'adventure', where: ['Compute die', 'BEOL', 'Compute unit', 'Tensor core'], title: 'Down the wiring to a tensor core', text: `Inside the die the bits go down the metal layers to a tensor core, where the weight ${W} meets an activation ${X}: ${X} × ${W} + ${C0}.`, draw: aiTensor,
+          deep: { title: 'How a GPU splits the work', frames: frames(AI, 1, 0, 3) } },
+        { id: 'transistors', sys: { level: 'adventure', subs: [6] }, short: 'Transistor', dir: 'bottom', level: 'adventure', where: ['Tensor core', 'Adder', 'Logic gate', 'Transistor'], title: 'A bit reaches a transistor gate', text: 'Each incoming bit drives the gates of transistors inside the multiplier. A 1 charges a gate, a channel forms, and electrons flow from source to drain.', draw: aiBottom,
+          deep: { title: 'A gate, a transistor', frames: [
+            { title: 'One NAND gate = 4 transistors', text: 'Adders and multipliers are built from gates such as NAND; in CMOS a NAND gate is four transistors.', draw: nandFrame, where: ['Exponent adder', 'One NAND gate'] },
             ...frames(AI, 4, 0, 2).map(f => Object.assign({}, f, { where: ['One NAND gate', 'One transistor'] })),
             frames(AI, 4, 2, 3)[0]
           ] } },
-        { id: 'writeback', sys: { level: 'adventure', subs: [8, 9] }, short: 'Write back', dir: 'up', level: 'adventure', where: ['Compute die', 'Bridge', 'HBM stack', 'DRAM cell'], title: 'Back up: results go into HBM', text: 'Results the model needs again — for example the attention keys and values of every token so far — travel back across the bridge and are written into DRAM cells.', draw: aiWriteBack },
+        { id: 'compute', sys: { level: 'adventure', subs: [7] }, short: 'Compute', dir: 'bottom', level: 'adventure', where: ['Tensor core', 'FP16 multiplier + adder'], title: `${X} × ${W} + ${C0} = ${SUM}`, text: 'All those switches together do three small jobs — sign, exponent, fraction — and then add the running sum.', draw: fpJobs,
+          deep: { title: 'The arithmetic, bit by bit', frames: [
+            { title: 'Adding the exponents', text: `The exponent add (${bin(FX.E, 5)} + ${bin(FW.E, 5)}) runs through a chain of full adders, one per bit, each passing its carry to the next.`, draw: rippleFrame, where: ['Tensor core', 'Exponent adder'] },
+            { title: 'Fraction: shift and add', text: 'Binary multiplication is shifted copies of one number, one for each 1-bit of the other, added together.', draw: fpMant },
+            { title: 'Accumulate', text: 'The product joins the running sum — the “+ C” in D = A × B + C.', draw: accFrame }
+          ] } },
+        { id: 'writeback', sys: { level: 'adventure', subs: [8] }, short: 'Climb back', dir: 'up', level: 'adventure', where: ['Compute die', 'Bridge', 'HBM stack'], title: 'Back up: results travel to HBM', text: 'Results the model needs again — for example the attention keys and values of every token so far — go back up the wiring, across the bridge and up a TSV.', draw: aiWriteBack },
+        { id: 'store', sys: { level: 'adventure', subs: [9] }, short: 'Store', dir: 'up', level: 'adventure', where: ['HBM stack', 'DRAM die', 'Row of cells'], title: `The result ${SUM} is written into cells`, text: `The write drivers force each bitline to the result’s bits (FP16 ${fp16(SUM).hex}) and the row opens: cells for a 1 are charged, cells for a 0 are emptied.`, draw: storeFrame },
         { id: 'next', sys: { level: 'package', subs: [5] }, short: 'Next token', dir: 'up', level: 'package', where: ['Compute die', 'Last layer'], title: 'Back up: scores for the next token', text: 'After the last layer, the model gives a score to every token it knows. Softmax turns the scores into probabilities and one token is chosen.', draw: aiNext },
         { id: 'answer', sys: { level: 'datacenter' }, short: 'Answer', dir: 'output', level: 'datacenter', where: ['Data center', 'Internet', 'Your device'], title: 'Token by token, back to you', text: 'The chosen token is added to the input and the whole trip through the layers repeats for the next one. Each token is sent back as soon as it is ready, which is why answers appear word by word.', draw: aiStream }
       ]
