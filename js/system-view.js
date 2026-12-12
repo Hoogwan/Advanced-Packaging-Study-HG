@@ -50,6 +50,7 @@
         <nav class="sy-crumbs" aria-label="Levels"></nav>
         <div class="sy-descent">
           <div class="sy-stage">
+            <div class="sy-2d"></div>
             <canvas class="sy-canvas" aria-label="3D view of the current level"></canvas>
             <div class="sy-labels"></div>
             <div class="sy-scale"></div>
@@ -130,13 +131,15 @@
       <div class="sy-info-n">Level ${level + 1} of ${levels.length}</div>
       <h3 class="sy-info-title">${esc(L.name)}</h3>
       <p class="sy-info-lede">${esc(L.lede)}</p>
-      <dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>
+      ${L.points.length ? `<dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>` : ''}
       <p class="sy-next">${esc(L.next)}</p>
+      ${L.mode === '2d' ? '<div class="sy-2d-info"></div>' : ''}
       <div class="sy-actions">
         ${si >= 0 ? `<button class="sy-act sy-to-step" data-step="${si + 1}"><b>Journey stage ${si + 1}</b>${esc(stName)} ↓</button>` : ''}
         ${L.explorer ? `<a class="sy-act" href="#/explorer/${esc(L.explorer)}" data-pkg="${esc(L.explorer)}">Open the package in the 3D Explorer →</a>` : ''}
       </div>`;
     root.querySelectorAll('.sy-to-step').forEach(b => b.addEventListener('click', () => toStep(+b.dataset.step)));
+    if (L.mode === '2d' && window.System2D) window.System2D.attachInfo(root.querySelector('.sy-2d-info'));
     root.querySelectorAll('.sy-info [data-pkg]').forEach(a => a.addEventListener('click', e => {
       e.preventDefault(); if (window.AppNav) window.AppNav.goToPackage(a.dataset.pkg);
     }));
@@ -194,10 +197,27 @@
   }
 
   function loadLevel(i, instant) {
-    if (cur) { scene.remove(cur.group); disposeGroup(cur.group); }
     const L = levels[i];
-    const b = BUILD[L.build || L.id];
+    const stage = root.querySelector('.sy-stage');
+    const is2d = L.mode === '2d' && !!window.System2D;
+    stage.classList.toggle('is-2d', is2d);
+    resize();
+    loadScene(L.build || L.id);
+    if (is2d) {
+      labelEls = []; root.querySelector('.sy-labels').innerHTML = '';
+      window.System2D.mount(L.view2d, { host: root.querySelector('.sy-2d'), go: d => go(level + d), setRef: name => { if (name !== curRef) loadScene(name, true); } });
+    } else if (window.System2D) window.System2D.unmount();
+  }
+
+  // the 3D scene (full stage, or the small reference view for 2D levels)
+  let curRef = null;
+  function loadScene(name, refOnly) {
+    if (cur) { scene.remove(cur.group); disposeGroup(cur.group); }
+    curRef = name;
+    const L = levels[level];
+    const b = BUILD[name];
     cur = b();
+    if (L && L.mode === '2d') cur.pick = [];
     scene.add(cur.group);
     const v = cur.view;
     const narrow = renderer.domElement.clientWidth < 560;
@@ -209,7 +229,9 @@
       controls.minDistance = d * 0.45; controls.maxDistance = d * 1.6;
       controls.update();
     } else camera.lookAt(v.target[0], v.target[1], v.target[2]);
+    if (L && L.mode === '2d') { labelEls = []; return; }
     buildLabels();
+    void refOnly;
   }
 
   function disposeGroup(g) {
@@ -279,6 +301,11 @@
     if (!built) { level = i; renderInfo(); sync(); return; }
     transitioning = true;
     const fade = root.querySelector('.sy-fade');
+    if (levels[i].mode === '2d' || levels[level].mode === '2d') {
+      fade.classList.add('is-on');
+      setTimeout(() => { level = i; loadLevel(level); renderInfo(); sync(); setTimeout(() => { fade.classList.remove('is-on'); transitioning = false; }, 60); }, 260);
+      return;
+    }
     const start = camera.position.clone();
     const t0 = controls ? controls.target.clone() : new THREE.Vector3();
     let aim = t0.clone();
@@ -311,7 +338,7 @@
     requestAnimationFrame(loop);
     if (!renderer) return;
     const canvas = renderer.domElement;
-    if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio())) resize();
+    if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio()) || canvas.height !== Math.floor(canvas.clientHeight * renderer.getPixelRatio())) resize();
     if (controls) controls.update();
     const t = now / 1000;
     if (cur) {

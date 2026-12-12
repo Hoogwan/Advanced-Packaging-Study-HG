@@ -38,75 +38,42 @@ window.SYSTEM_STACK = {
         next: 'Click the highlighted compute tray.'
       },
       {
-        id: 'tray',
-        name: 'Compute tray',
-        scale: 'under a metre',
-        lede: 'A board with accelerators and CPUs, each under a cold plate. One cold plate is lifted so you can see the package below.',
+        id: 'tray', name: 'Compute tray', scale: '1U high, rack-wide', mode: '2d', view2d: 'tray',
+        lede: 'One 1U tray holds two Grace Blackwell Superchip boards: each has one Grace CPU and two Blackwell GPUs, linked by NVLink-C2C. Network cards and storage sit at the front; NVLink connectors, power and coolant at the back.',
         points: [
-          ['Accelerators', 'The GPU packages: compute die and HBM memory on one interposer.'],
-          ['Cold plates', 'Liquid runs through a metal plate pressed onto each package.'],
-          ['CPUs and their memory', 'Run the operating system and feed work to the GPUs.'],
-          ['Network ports', 'Electrical or optical links to the switches.']
+          ['2 Grace CPUs + 4 Blackwell GPUs', 'Two superchip boards, each 1 CPU + 2 GPUs.'],
+          ['Cold plates', 'Liquid from the rack manifold flows through plates on every CPU and GPU.'],
+          ['Front: ConnectX NICs, BlueField-3, E1.S NVMe', 'The GPU network, management/storage network and local storage.'],
+          ['Rear: NVLink connectors', 'Wire the GPUs to the NVLink switch trays.']
         ],
-        next: 'Click the uncovered GPU package.'
+        next: 'Click the pulsing GPU to open its package.'
       },
       {
-        id: 'package',
-        name: 'Package',
-        scale: 'several centimetres',
-        lede: 'The compute die sits beside stacks of HBM on a silicon interposer, all on an organic package substrate. This is where advanced packaging lives.',
+        id: 'package', name: 'GPU package', scale: 'several centimetres', mode: '2d', view2d: 'package', explorer: 'cowos',
+        lede: 'Two reticle-sized compute dies and eight HBM3E stacks on a CoWoS-L interposer — an RDL interposer with silicon bridges under the die edges. Press play to watch data move through it.',
         points: [
-          ['Compute die', 'Does the arithmetic.'],
-          ['HBM stacks', 'DRAM dies stacked on a base die and joined by through-silicon vias; they hold the model weights.'],
-          ['Silicon interposer', 'Fine wiring between the HBM and the compute die, thousands of lanes wide.'],
-          ['Package substrate', 'Fans the connections out to the board through solder balls.']
+          ['Compute dies ×2', 'Joined by a 10 TB/s die-to-die link so they act as one GPU.'],
+          ['HBM3E stacks ×8', 'Four per die; 8 DRAM dies on a base die, joined by TSVs.'],
+          ['Silicon bridges', 'Carry the densest connections: die-to-die and die-to-HBM.'],
+          ['Substrate and balls', 'Connect the package to the board.']
         ],
-        next: 'Click the compute die — or follow the data out of HBM in Step 3.',
-        explorer: 'cowos'
+        next: 'Click the dies or HBM to follow one bit inside.'
       },
       {
-        id: 'die',
-        name: 'Compute die',
-        scale: 'up to ≈ 26 × 33 mm (one reticle field)',
-        lede: 'Seen from above, most of the die is a grid of identical compute units. Cache sits in the middle; the memory interfaces line the edges facing the HBM.',
-        points: [
-          ['Compute units', 'Repeated many times; each one runs its own share of the work.'],
-          ['Shared L2 cache', 'On-chip memory that keeps recently used data close.'],
-          ['HBM interfaces', 'The physical layer that talks to the HBM stacks across the interposer.'],
-          ['I/O', 'Links to other chips and to the host CPU.']
-        ],
-        next: 'Click a compute unit.'
-      },
-      {
-        id: 'unit',
-        name: 'Compute unit',
-        scale: 'around a millimetre (order of magnitude)',
-        lede: 'Inside one compute unit: tensor cores for matrix math, vector units, a large register file, local memory and the schedulers that keep them busy.',
-        points: [
-          ['Tensor cores', 'Hardware for small matrix multiply-accumulates, D = A × B + C.'],
-          ['Register file', 'The fastest storage, right next to the arithmetic.'],
-          ['L1 / shared memory', 'A scratchpad shared by the threads running on this unit.'],
-          ['Schedulers', 'Pick which group of threads issues the next instruction.']
-        ],
-        next: 'Click a tensor core to see what it is built from.'
-      },
-      {
-        id: 'transistor',
-        name: 'Transistor',
-        scale: 'tens of nanometres',
-        lede: 'At the 2 nm class, the transistor is a gate-all-around device: the gate wraps completely around a stack of horizontal silicon nanosheets. Turn the gate on and electrons flow from source to drain.',
-        points: [
-          ['Gate', 'Its voltage decides whether the channel conducts.'],
-          ['Nanosheet channels', 'Stacked horizontal sheets of silicon; the gate surrounds each one for tight control.'],
-          ['Source and drain', 'Where electrons enter and leave.'],
-          ['Contacts and first metal layers', 'Wire the transistor into gates, adders and multipliers.']
-        ],
-        next: 'Toggle the gate, then follow Step 5.',
-        gate: true
+        id: 'adventure', name: 'Electron’s adventure', build: 'package', scale: 'from millimetres down to nanometres', mode: '2d', view2d: 'adventure',
+        lede: 'Follow one bit of a model weight from an HBM cell, down a TSV, across the interposer, down the wiring of the compute die into a transistor — and the result back into memory.',
+        points: [],
+        next: 'Press play, or pick a chapter.'
       }
     ],
     sources: [
       ['Vaswani et al., “Attention Is All You Need” (2017)', 'https://arxiv.org/abs/1706.03762'],
+      ['GB200 compute tray: 2 Grace CPUs + 4 Blackwell GPUs, cold plates, NVLink at the rear (NVIDIA DGX GB200 user guide)', 'https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html'],
+      ['Tray networking and storage at the front (NVIDIA DGX SuperPOD GB200 reference)', 'https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/dgx-superpod-components.html'],
+      ['Grace uses LPDDR5X memory (NVIDIA)', 'https://www.nvidia.com/en-gb/data-center/grace-cpu-superchip/'],
+      ['Blackwell: two reticle-limited dies, 10 TB/s NV-HBI, eight HBM3E stacks (The Register)', 'https://www.theregister.com/on-prem/2024/03/18/nvidia-turns-up-the-ai-heat-with-1200w-blackwell-gpus/1215461?td=rt-9b'],
+      ['Four HBM3E stacks per die, 1024-bit interface each (Yahoo Tech)', 'https://www.yahoo.com/tech/nvidia-next-gen-ai-gpu-203759267.html'],
+      ['GB100 uses CoWoS-L (bridges) rather than a monolithic silicon interposer (TechInsights)', 'https://www.techinsights.com/ja/node/59718'],
       ['Tensor cores, D = A × B + C (Cornell Virtual Workshop, Tesla V100)', 'https://cvw.cac.cornell.edu/gpu-architecture/gpu-example-tesla-v100/tensor_cores'],
       ['HBM3E: 1024-bit interface per stack (Siemens EDA blog)', 'https://blogs.sw.siemens.com/semiconductor-packaging/2026/04/24/hbm3e-hbm4-ic-design-guide/'],
       ['JEDEC HBM4: 2,048-bit interface (All About Circuits)', 'https://www.allaboutcircuits.com/news/jedec-officially-releases-hbm4-memory-standard'],
