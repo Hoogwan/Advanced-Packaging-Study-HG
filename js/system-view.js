@@ -201,6 +201,7 @@
     const stage = root.querySelector('.sy-stage');
     const is2d = L.mode === '2d' && !!window.System2D;
     stage.classList.toggle('is-2d', is2d);
+    stage.classList.toggle('is-adv', is2d && L.view2d === 'adventure');
     resize();
     loadScene(L.build || L.id);
     if (is2d) {
@@ -338,6 +339,7 @@
     requestAnimationFrame(loop);
     if (!renderer) return;
     const canvas = renderer.domElement;
+    if (!canvas.clientWidth || !canvas.clientHeight) return;   // 3D hidden (e.g. the adventure view)
     if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio()) || canvas.height !== Math.floor(canvas.clientHeight * renderer.getPixelRatio())) resize();
     if (controls) controls.update();
     const t = now / 1000;

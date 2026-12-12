@@ -2352,3 +2352,9 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
   .sy-stage.is-2d .sy-2d { right: 0; bottom: 44px; }
   .sy-stage.is-2d .sy-canvas, .sy-stage.is-2d::after { display: none; }
 }
+
+/* adventure: context on top, detail below; the context replaces the 3D reference */
+.sy-stage.is-2d.is-adv { height: 920px; }
+.sy-stage.is-2d.is-adv .sy-2d { right: 0; }
+.sy-stage.is-2d.is-adv .sy-canvas, .sy-stage.is-2d.is-adv::after { display: none; }
+@media (max-width: 860px) { .sy-stage.is-2d.is-adv { height: 560px; } }
