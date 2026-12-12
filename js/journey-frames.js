@@ -221,6 +221,41 @@
     return t => { cycleChain(top, t, 0.6); f(t); };
   }
 
+  // DQ lanes + strobe: the 16 bits of the weight are sampled and reassembled (illustrative lane/beat mapping)
+  function phyFrame(s) {
+    const lanes = 4, beats = 4, bits = FW.bits;
+    tx(s, 380, 30, `receiving ${W}: 4 lanes × 4 bits (illustrative — a real HBM3 channel has 64 data lines)`, { anchor: 'middle', size: 12, fill: K.mid });
+    const X0 = 110, BW = 90, Y0 = 60, LH = 46;
+    const marks = [];
+    for (let l = 0; l < lanes; l++) {
+      const y = Y0 + l * LH;
+      tx(s, 40, y + 22, `DQ${l}`, { size: 12, weight: 700 });
+      let d = '';
+      for (let b = 0; b < beats; b++) { const v = bits[l * beats + b] === '1'; const yy = y + (v ? 6 : 34); d += (b ? ' L' : 'M') + `${X0 + b * BW + (b ? 6 : 0)},${yy} L${X0 + (b + 1) * BW},${yy}`; }
+      el('path', { d, fill: 'none', stroke: K.ink, 'stroke-width': 2 }, s);
+      for (let b = 0; b < beats; b++) { const t = tx(s, X0 + b * BW + BW / 2, y + 24, bits[l * beats + b], { anchor: 'middle', mono: true, size: 15, weight: 700, fill: K.red }); t.setAttribute('opacity', 0); marks.push({ t, k: b * lanes + l, lane: l, beat: b }); }
+    }
+    const ys = Y0 + lanes * LH + 10;
+    tx(s, 40, ys + 22, 'RDQS', { size: 12, weight: 700, fill: K.teal });
+    let q = `M${X0},${ys + 34}`; for (let b = 0; b < beats; b++) q += ` V${ys + (b % 2 ? 34 : 6)} H${X0 + (b + 1) * BW}`;
+    el('path', { d: q, fill: 'none', stroke: K.teal, 'stroke-width': 2 }, s);
+    const cur = el('line', { x1: 0, y1: Y0 - 6, x2: 0, y2: ys + 40, stroke: K.red, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }, s);
+    tx(s, 560, ys + 24, 'strobe delayed to the middle', { size: 11.5, fill: K.red });
+    tx(s, 560, ys + 40, 'of each bit → sample', { size: 11.5, fill: K.red });
+    tx(s, 40, 362, 'register', { size: 11, fill: K.soft });
+    const reg = bitBoxes(s, 110, 344, '0000000000000000', { w: 24, h: 28, gap: 3, groups: [1, 6], size: 13 });
+    const out = tx(s, 590, 364, '', { mono: true, size: 14, fill: K.red, weight: 700 });
+    return t => {
+      const k = (t % 7) / 7, pos = clamp(k / 0.8, 0, 1) * beats;
+      const x = X0 + Math.min(beats - 0.5, Math.floor(pos) + 0.5) * BW;
+      cur.setAttribute('x1', x); cur.setAttribute('x2', x);
+      const done = Math.floor(pos);
+      marks.forEach(m => m.t.setAttribute('opacity', m.beat < done ? 1 : 0));
+      reg.forEach((r, i) => { const lane = Math.floor(i / beats), beat = i % beats; const got = beat < done; r.t.textContent = got ? bits[i] : '·'; r.r.setAttribute('fill', got ? (bits[i] === '1' ? '#fde6e7' : '#fff') : K.paper); void lane; });
+      out.textContent = done >= beats ? `= ${FW.hex} = ${W}` : '';
+    };
+  }
+
   function storeFrame(s) {
     const R16 = fp16(SUM);
     const x0 = 90, dx = 37, yW = 90;
@@ -918,9 +953,9 @@
             ...frames(AI, 3, 3).map(f => Object.assign({}, f, { where: ['DRAM die', 'Bank', 'One cell + its bitline'] }))
           ] } },
         { id: 'tsv', sys: { level: 'adventure', subs: [2] }, short: 'TSV', dir: 'down', level: 'adventure', where: ['GPU package', 'HBM stack', 'TSVs'], title: 'The bits drop down the TSVs', text: `The 16 bits of ${W} leave the DRAM die and fall through the through-silicon vias to the base die at the bottom of the stack.`, draw: s => { const tk = hbmScene(s, 1); tx(s, 560, 120, `${W} = ${FW.bits.slice(0, 8)} ${FW.bits.slice(8)}`, { anchor: 'middle', mono: true, size: 13, fill: K.red }); return tk; } },
-        { id: 'interposer', sys: { level: 'adventure', subs: [3] }, short: 'Interposer', dir: 'down', level: 'adventure', where: ['GPU package', 'Base die → interposer'], title: 'Onto the interposer', text: 'A driver in the base die launches each bit onto an interposer wire. The bit travels as a wave in the dielectric between wire and ground.', draw: aiHBMstage,
+        { id: 'interposer', sys: { level: 'adventure', subs: [3] }, short: 'Interposer', dir: 'down', level: 'adventure', where: ['GPU package', 'Base die → silicon bridge → compute die'], title: 'Across the interposer', text: 'A driver in the base die launches each bit through a micro-bump onto a wire in the silicon bridge. The bits of our weight travel as waves in the dielectric, side by side with many others — 1,024 data bits per HBM3E stack.', draw: aiHBMstage,
           deep: { title: 'The HBM path step by step', frames: frames(AI, 2).map(f => Object.assign({}, f, { where: ['GPU package', 'HBM → interposer → GPU'] })) } },
-        { id: 'bridge', sys: { level: 'adventure', subs: [4] }, short: 'Bridge', dir: 'down', level: 'adventure', where: ['GPU package', 'Silicon bridge', 'Compute die PHY'], title: 'Across the bridge, into the GPU', text: 'Our 16 bits cross the silicon bridge alongside many others — 1,024 per HBM3E stack — and enter the compute die through its HBM interface.', draw: s => hbmScene(s, 3) },
+        { id: 'phy', sys: { level: 'adventure', subs: [4] }, short: 'PHY', dir: 'down', level: 'adventure', where: ['Compute die', 'HBM PHY (die edge)'], title: 'The PHY catches the bits', text: `The compute die’s HBM PHY receives the data lines (DQ) with a read strobe (RDQS). The strobe, delayed to the middle of each bit, clocks the bits into flip-flops, and a FIFO hands them to the chip’s own clock — here the 16 bits reassemble into ${FW.hex} = ${W}.`, draw: phyFrame },
         { id: 'tensor', sys: { level: 'adventure', subs: [5] }, short: 'Tensor core', dir: 'down', level: 'adventure', where: ['Compute die', 'BEOL', 'Compute unit', 'Tensor core'], title: 'Down the wiring to a tensor core', text: `Inside the die the bits go down the metal layers to a tensor core, where the weight ${W} meets an activation ${X}: ${X} × ${W} + ${C0}.`, draw: aiTensor,
           deep: { title: 'How a GPU splits the work', frames: frames(AI, 1, 0, 3) } },
         { id: 'transistors', sys: { level: 'adventure', subs: [6] }, short: 'Transistor', dir: 'bottom', level: 'adventure', where: ['Tensor core', 'Adder', 'Logic gate', 'Transistor'], title: 'A bit reaches a transistor gate', text: 'Each incoming bit drives the gates of transistors inside the multiplier. A 1 charges a gate, a channel forms, and electrons flow from source to drain.', draw: aiBottom,

@@ -325,34 +325,69 @@
       }
     },
     {
-      id: 'interposer', cycle: 2.9, beats: [[0, 'Across the interposer: the bit travels as a wave in the dielectric — the electrons barely move']], sec: [[290, 414], [310, 426], [336, 438]], top: [[300, 112], [336, 112]], ref: 'package', name: 'Across the interposer',
-      text: 'A driver in the base die pushes the bit onto a wire in the interposer. Between that wire and the ground plane below it is dielectric — and that is where the energy travels, as an electromagnetic wave. The electrons in the copper barely move.',
+      id: 'interposer', cycle: 2.9, beats: [[0, 'Across the interposer: the bit travels as a wave in the dielectric between wire and ground'], [0.5, 'Side by side with many other bits through the silicon bridge — 1,024 per HBM3E stack']], sec: [[290, 414], [310, 426], [336, 438], [352, 426]], top: [[300, 112], [345, 112]], ref: 'package', name: 'Across the interposer',
+      text: 'A driver in the base die pushes the bit through a micro-bump onto a wire in the silicon bridge. Between that wire and the ground below it is dielectric — that is where the energy travels, as an electromagnetic wave. Our bit is not alone: each HBM3E stack sends 1,024 data bits across at once. The electrons in the copper barely move.',
       draw(s) {
-        R(s, 60, 80, 120, 140, '#7d8794'); T(s, 120, 70, 'HBM base die', { anchor: 'middle', size: 11, weight: 600 });
-        R(s, 720, 80, 120, 140, C.die); T(s, 780, 70, 'compute die', { anchor: 'middle', size: 11, weight: 600 });
-        R(s, 60, 250, 780, 190, C.diel, { stroke: 'none' }); T(s, 70, 430, 'dielectric', { size: 11, fill: K.mid });
-        L(s, 120, 220, 120, 270, C.cu, 8); L(s, 780, 220, 780, 270, C.cu, 8);
-        L(s, 120, 270, 780, 270, C.cu, 9); T(s, 450, 262, 'signal wire', { anchor: 'middle', size: 11, weight: 600 });
-        L(s, 60, 430, 840, 430, C.cu, 12); T(s, 450, 455, 'ground plane (return path)', { anchor: 'middle', size: 11, weight: 600 });
-        const wv = wave(s, { x0: 120, x1: 780, y: 350, amp: 26, speed: 0.35, field: [278, 422] });
+        R(s, 40, 60, 150, 120, '#7d8794'); T(s, 115, 52, 'HBM base die', { anchor: 'middle', size: 11, weight: 600 });
+        R(s, 710, 60, 150, 120, C.die); T(s, 785, 52, 'compute die', { anchor: 'middle', size: 11, weight: 600 });
+        el('circle', { cx: 150, cy: 196, r: 11, fill: '#b9bcc0', stroke: K.mid }, s); el('circle', { cx: 750, cy: 196, r: 11, fill: '#b9bcc0', stroke: K.mid }, s);
+        T(s, 168, 200, 'micro-bump', { size: 10.5, fill: K.mid });
+        R(s, 40, 216, 820, 150, C.diel, { stroke: 'none' }); T(s, 52, 356, 'dielectric', { size: 11, fill: K.mid });
+        L(s, 150, 207, 150, 232, C.cu, 7); L(s, 750, 207, 750, 232, C.cu, 7);
+        L(s, 150, 232, 750, 232, C.cu, 8); T(s, 450, 226, 'signal wire (in the silicon bridge)', { anchor: 'middle', size: 11, weight: 600 });
+        L(s, 40, 360, 860, 360, C.cu, 10); T(s, 450, 382, 'ground (return path)', { anchor: 'middle', size: 11, weight: 600 });
+        const wv = wave(s, { x0: 150, x1: 750, y: 296, amp: 22, speed: 0.35, field: [240, 352] });
         const m = mascot(s, 4);
-        T(s, 450, 500, `wave in SiO₂ (εr ≈ ${EPS_SIO2}): v = c / √εr ≈ ${V_FRAC.toFixed(2)} c`, { anchor: 'middle', mono: true, size: 12.5, fill: C.red });
-        T(s, 450, 524, `electron drift in copper at 1 MA/cm²: ≈ ${VDRIFT.toFixed(2)} m/s — about ${Math.round(RATIO / 1e6)} million times slower`, { anchor: 'middle', mono: true, size: 12, fill: C.e });
-        return t => { wv(t); m.set(420 + Math.sin(t * 0.6) * 3, 270, 0.75); };
+        // the wide road, seen from above
+        T(s, 40, 414, 'seen from above: many lanes side by side', { size: 11, weight: 600 });
+        const pk = [];
+        for (let i = 0; i < 10; i++) { const y = 424 + i * 9; L(s, 150, y, 750, y, C.cu, 2); pk.push(el('circle', { r: 3, fill: C.red }, s)); }
+        T(s, 760, 470, 'drawn: 10', { size: 10.5, fill: K.soft }); T(s, 760, 484, 'real: 1,024 per stack', { size: 10.5, fill: C.red });
+        T(s, 450, 535, `wave in SiO₂ (εr ≈ ${EPS_SIO2}): v ≈ ${V_FRAC.toFixed(2)} c   ·   electron drift at 1 MA/cm²: ≈ ${VDRIFT.toFixed(2)} m/s`, { anchor: 'middle', mono: true, size: 11.5, fill: C.red });
+        return t => { wv(t); m.set(420 + Math.sin(t * 0.6) * 3, 232, 0.75); pk.forEach((d, i) => { const u = (t * 0.45 + (i % 4) * 0.03) % 1; d.setAttribute('cx', 150 + u * 600); d.setAttribute('cy', 424 + i * 9); }); };
       }
     },
     {
-      id: 'bus', cycle: 2, beats: [[0, 'Many bits cross the silicon bridge side by side — 1,024 per HBM3E stack']], sec: [[336, 438], [352, 426]], top: [[336, 112], [345, 112]], ref: 'package', name: 'A very wide road',
-      text: 'Ours is not the only bit. Each HBM3E stack talks over 1,024 data lines at once, routed through the silicon bridge under the die edges — a whole word, and many more, crossing side by side.',
+      id: 'phy', cycle: 6, beats: [[0, 'The bits arrive at the compute die’s HBM PHY on the DQ pins, with a read strobe (RDQS)'], [0.25, 'Receivers decide 0 or 1 from each incoming voltage'], [0.45, 'The strobe, delayed to the middle of each bit, clocks the bits into flip-flops'], [0.72, 'A FIFO hands the bits over to the chip’s own clock — then on toward the cores']], sec: [[352, 426], [360, 418], [366, 416]], top: [[345, 112], [352, 112]], ref: 'die', name: 'The HBM PHY',
+      text: 'On the compute die, the HBM PHY catches the incoming bits. The memory sends a read strobe (RDQS) together with the data (DQ). Receivers turn each voltage into a 0 or 1; the strobe, delayed so its edges sit in the middle of each bit, clocks them into flip-flops; and a FIFO passes them from the strobe’s timing to the chip’s own clock, toward the memory controller, caches and cores.',
       draw(s) {
-        R(s, 60, 90, 160, 380, C.hbm); T(s, 140, 80, 'HBM base die (PHY)', { anchor: 'middle', size: 11, weight: 600 });
-        R(s, 680, 90, 160, 380, C.die); T(s, 760, 80, 'compute die (PHY)', { anchor: 'middle', size: 11, weight: 600 });
-        R(s, 200, 110, 500, 340, C.si, { opacity: 0.5 }); T(s, 450, 470, 'silicon bridge', { anchor: 'middle', size: 11, fill: K.mid });
-        const lanes = 26, pk = [];
-        for (let i = 0; i < lanes; i++) { const y = 120 + i * 12.6; L(s, 220, y, 680, y, C.cu, 2); pk.push(el('circle', { r: 3.4, fill: C.red }, s)); }
-        T(s, 450, 520, `drawn: ${lanes} lines · real: 1,024 data bits per stack`, { anchor: 'middle', size: 12, mono: true, fill: C.red });
-        const m = mascot(s, 4);
-        return t => { pk.forEach((d, i) => { const u = (t * 0.5 + (i % 5) * 0.03) % 1; d.setAttribute('cx', 220 + u * 460); d.setAttribute('cy', 120 + i * 12.6); }); m.set(220 + ((t * 0.5) % 1) * 460, 120 + 13 * 12.6, 0.7); };
+        const blk = (x, y, w, h, n) => { const r = R(s, x, y, w, h, '#fff'); T(s, x + w / 2, y + h / 2 + 4, n, { anchor: 'middle', size: 11.5, weight: 600 }); return r; };
+        el('circle', { cx: 50, cy: 110, r: 11, fill: '#b9bcc0', stroke: K.mid }, s); T(s, 50, 140, 'DQ', { anchor: 'middle', size: 11, weight: 700 });
+        el('circle', { cx: 50, cy: 200, r: 11, fill: '#b9bcc0', stroke: K.mid }, s); T(s, 50, 230, 'RDQS', { anchor: 'middle', size: 11, weight: 700 });
+        el('path', { d: 'M110,88 L110,132 L150,110 Z', fill: '#fff', stroke: K.ink, 'stroke-width': 1.4 }, s); T(s, 130, 80, 'receiver', { anchor: 'middle', size: 11 });
+        T(s, 98, 150, 'vs Vref', { size: 10, fill: K.soft });
+        L(s, 61, 110, 110, 110); L(s, 61, 200, 200, 200);
+        const dly = blk(200, 180, 90, 40, 'delay ¼ bit');
+        const ff = blk(330, 80, 110, 60, 'flip-flops');
+        L(s, 150, 110, 330, 110); P(s, 'M290,200 H385 V140', K.ink, 1.4);
+        const fifo = []; for (let k = 0; k < 4; k++) fifo.push(R(s, 490 + k * 34, 85, 30, 50, '#fff'));
+        T(s, 556, 76, 'FIFO', { anchor: 'middle', size: 11.5, weight: 600 }); L(s, 440, 110, 490, 110);
+        arrow(s, 628, 110, 700, 110, K.mid, 1.4);
+        R(s, 700, 80, 180, 60, C.die); T(s, 790, 106, 'controller → L2', { anchor: 'middle', size: 11, fill: '#fff' }); T(s, 790, 122, '→ tensor cores', { anchor: 'middle', size: 11, fill: '#fff' });
+        // waveforms
+        const bits = '0111010011';
+        const X0 = 120, BW = 64, y0 = 300;
+        T(s, 40, y0 + 4, 'DQ', { size: 11, weight: 700 }); T(s, 40, y0 + 74, 'RDQS', { size: 11, weight: 700 }); T(s, 40, y0 + 144, 'delayed', { size: 11, weight: 700 });
+        let d = `M${X0},${y0 + (bits[0] === '1' ? -16 : 16)}`;
+        bits.split('').forEach((b, i) => { const y = y0 + (b === '1' ? -16 : 16); d += ` L${X0 + i * BW + 6},${y} L${X0 + (i + 1) * BW},${y}`; });
+        P(s, d, K.ink, 2);
+        let q = `M${X0},${y0 + 86}`, qd = `M${X0},${y0 + 156}`;
+        for (let i = 0; i < bits.length; i++) { const hi = i % 2 === 0; q += ` V${y0 + (hi ? 56 : 86)} H${X0 + (i + 1) * BW}`; }
+        for (let i = 0; i <= bits.length; i++) { const x = X0 + i * BW + BW / 2, hi = i % 2 === 0; qd += ` H${Math.min(x, X0 + bits.length * BW)} V${y0 + (hi ? 126 : 156)}`; }
+        P(s, q, C.teal, 2); P(s, qd, C.red, 2);
+        T(s, 760, y0 + 200, 'sampled on both edges (double data rate)', { anchor: 'end', size: 11, fill: K.mid });
+        const marks = bits.split('').map((b, i) => { const x = X0 + i * BW + BW / 2; const ln = L(s, x, y0 - 30, x, y0 + 160, C.red, 1, { 'stroke-dasharray': '3 3', opacity: 0 }); const v = T(s, x, y0 - 36, b, { anchor: 'middle', mono: true, size: 14, weight: 700, fill: C.red }); v.setAttribute('opacity', 0); return { ln, v }; });
+        const m = mascot(s, 5);
+        return t => {
+          const k = (t % 6) / 6;
+          const n = Math.floor(clamp((k - 0.4) / 0.4, 0, 1) * bits.length);
+          marks.forEach((mk, i) => { mk.ln.setAttribute('opacity', i < n ? 0.9 : 0); mk.v.setAttribute('opacity', i < n ? 1 : 0); });
+          [ff].forEach(r => { r.setAttribute('stroke', k > 0.45 && k < 0.72 ? C.red : K.ink); });
+          dly.setAttribute('stroke', k > 0.4 && k < 0.5 ? C.red : K.ink);
+          fifo.forEach((r, i) => r.setAttribute('fill', k > 0.72 && ((t * 2 + i * 0.25) % 1) < 0.5 ? '#fde6e7' : '#fff'));
+          const u = clamp(k / 0.45, 0, 1);
+          m.set(u < 0.5 ? 61 + u * 2 * 70 : 131 + (u - 0.5) * 2 * 240, 110, 0.75);
+        };
       }
     },
     {
