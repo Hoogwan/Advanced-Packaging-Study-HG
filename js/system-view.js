@@ -47,6 +47,7 @@
 
       <section class="ov-section">
         <header class="ov-head"><span class="ov-head-n">01</span><h2>Descend the system</h2><span class="ov-head-note">Schematic, not to scale between levels</span></header>
+        <div class="sy-card">
         <nav class="sy-crumbs" aria-label="Levels"></nav>
         <div class="sy-descent">
           <div class="sy-stage">
@@ -63,6 +64,7 @@
             <div class="sy-fade"></div>
           </div>
           <aside class="sy-info"></aside>
+        </div>
         </div>
       </section>
 
@@ -128,8 +130,6 @@
     const si = CSx && CSx.stageFor ? CSx.stageFor(L.id) : -1;
     const stName = si >= 0 ? CSx.names[si] : '';
     root.querySelector('.sy-info').innerHTML = `
-      <div class="sy-info-n">Level ${level + 1} of ${levels.length}</div>
-      <h3 class="sy-info-title">${esc(L.name)}</h3>
       <p class="sy-info-lede">${esc(L.lede)}</p>
       ${L.points.length ? `<dl class="sy-points">${L.points.map(p => `<dt>${esc(p[0])}</dt><dd>${esc(p[1])}</dd>`).join('')}</dl>` : ''}
       <p class="sy-next">${esc(L.next)}</p>
@@ -363,6 +363,17 @@
   }
 
   /* ------------------------------------------------------------ geometry helpers */
+  // light "drawing" palette for the AI data center and rack (matches the 2D levels)
+  const P = { floor: 0xf3f1ea, rack: 0xeceef0, door: 0xdfe3e7, dark: 0x6b7480, cdu: 0xf6f5f0, bus: 0xd8c690, post: 0x8d96a0, power: 0xf1ede3, powerF: 0xe6dfcc };
+  // thin dark outlines on every box, so light shapes read like a technical drawing
+  function outlineAll(g) {
+    const lm = new THREE.LineBasicMaterial({ color: 0x5d6670, transparent: true, opacity: 0.55 });
+    g.traverse(o => {
+      if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && !o.children.some(c => c.isLineSegments)) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), lm); e.raycast = () => {}; o.add(e);
+      }
+    });
+  }
   function mat(color, o) {
     o = o || {};
     return new THREE.MeshStandardMaterial({
@@ -405,26 +416,26 @@
   const BUILD = {
     datacenter() {
       const L = level0(), g = L.group;
-      box(g, 26, 0.1, 19, C.floor, 0, -0.05, 0);
+      box(g, 26, 0.1, 19, P.floor, 0, -0.05, 0);
       const rows = [-5.6, -1.9, 1.9, 5.6], n = 10, pitch = 1.36, x0 = -((n - 1) * pitch) / 2 - 1.2;
       let tgt = null;
       rows.forEach((z, ri) => {
         const face = ri % 2 ? -1 : 1;
         for (let i = 0; i < n; i++) {
           const x = x0 + i * pitch;
-          const r = box(g, 1.2, 2.6, 1.4, C.slate, x, 1.3, z);
-          box(g, 1.02, 2.3, 0.04, C.slate2, x, 1.3, z + face * 0.72);
-          box(g, 0.6, 0.05, 0.05, C.grey, x, 2.35, z + face * 0.74);
+          const r = box(g, 1.2, 2.6, 1.4, P.rack, x, 1.3, z);
+          box(g, 1.02, 2.3, 0.04, P.door, x, 1.3, z + face * 0.72);
+          box(g, 0.6, 0.05, 0.05, P.dark, x, 2.35, z + face * 0.74);
           if (ri === 2 && i === 4) tgt = r;
         }
         const xe = x0 + (n - 1) * pitch;
-        box(g, 1.3, 2.3, 1.4, C.light, xe + 2.0, 1.15, z);           // CDU
+        box(g, 1.3, 2.3, 1.4, P.cdu, xe + 2.0, 1.15, z);           // CDU
         pipe(g, 0.09, [x0 - 0.6, 3.35, z - 0.42], [xe + 2.0, 3.35, z - 0.42], C.blue);
         pipe(g, 0.09, [x0 - 0.6, 3.55, z + 0.42], [xe + 2.0, 3.55, z + 0.42], C.ret);
         pipe(g, 0.09, [xe + 2.0, 3.35, z - 0.42], [xe + 2.0, 2.3, z - 0.42], C.blue);
         pipe(g, 0.09, [xe + 2.0, 3.55, z + 0.42], [xe + 2.0, 2.3, z + 0.42], C.ret);
         for (let i = 0; i < n; i++) pipe(g, 0.035, [x0 + i * pitch, 3.35, z - 0.42], [x0 + i * pitch, 2.6, z - 0.42], C.blue);
-        box(g, (n - 1) * pitch + 1.6, 0.16, 0.22, C.gold, x0 + ((n - 1) * pitch) / 2, 3.0, z);
+        box(g, (n - 1) * pitch + 1.6, 0.16, 0.22, P.bus, x0 + ((n - 1) * pitch) / 2, 3.0, z);
       });
       L.pick.push(target(tgt));
       const tp = tgt.position;
@@ -436,26 +447,27 @@
         { text: 'Coolant distribution units', pos: [x0 + (n - 1) * pitch + 2.0, 2.3, 5.6] }
       ];
       L.view = { pos: [15, 13.5, 19], target: [-0.6, 1, 0] };
+      outlineAll(g);
       return L;
     },
 
     rack() {
       const L = level0(), g = L.group;
       const W = 2.2, D = 3.0, H = 6.8;
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => box(g, 0.08, H, 0.08, C.slate, sx * W / 2, H / 2, sz * D / 2));
-      box(g, W + 0.1, 0.1, D + 0.1, C.slate, 0, 0.05, 0);
-      box(g, W + 0.1, 0.1, D + 0.1, C.slate, 0, H, 0);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => box(g, 0.08, H, 0.08, P.post, sx * W / 2, H / 2, sz * D / 2));
+      box(g, W + 0.1, 0.1, D + 0.1, P.post, 0, 0.05, 0);
+      box(g, W + 0.1, 0.1, D + 0.1, P.post, 0, H, 0);
       const plan = ['power', 'c', 'c', 'c', 'c', 's', 's', 's', 'c', 'c', 'c', 'c', 'power'];
       let y = 0.25, tgt = null, ci = 0, firstSwitch = null, firstPower = null, firstCompute = null;
       const hoseY = [];
       plan.forEach(kind => {
         const h = kind === 'c' ? 0.38 : kind === 's' ? 0.3 : 0.3;
-        const col = kind === 'c' ? C.slate2 : kind === 's' ? 0x55606b : C.steel;
+        const col = kind === 'c' ? P.rack : kind === 's' ? P.door : P.power;
         let z = 0;
         if (kind === 'c') { ci++; if (ci === 6) z = 1.25; }
         const m = box(g, W - 0.2, h, D - 0.3, col, 0, y + h / 2, z);
-        box(g, W - 0.24, h - 0.08, 0.03, kind === 'power' ? 0xb3aea3 : C.slate, 0, y + h / 2, z + (D - 0.3) / 2 + 0.01);
-        if (kind === 's') for (let p = 0; p < 8; p++) box(g, 0.12, 0.08, 0.02, 0x1d2228, -0.8 + p * 0.23, y + h / 2, (D - 0.3) / 2 + 0.03);
+        box(g, W - 0.24, h - 0.08, 0.03, kind === 'power' ? P.powerF : P.door, 0, y + h / 2, z + (D - 0.3) / 2 + 0.01);
+        if (kind === 's') for (let p = 0; p < 8; p++) box(g, 0.12, 0.08, 0.02, P.dark, -0.8 + p * 0.23, y + h / 2, (D - 0.3) / 2 + 0.03);
         if (kind === 'c') { hoseY.push(y + h / 2); if (!firstCompute) firstCompute = m; }
         if (kind === 's' && !firstSwitch) firstSwitch = m;
         if (kind === 'power' && !firstPower) firstPower = m;
@@ -477,6 +489,7 @@
         { text: 'Coolant manifold', pos: [-0.55, H - 0.4, -D / 2 + 0.05], side: 'left' }
       ];
       L.view = { pos: [8.5, 6.4, 11.5], target: [0, 3.1, 0.2] };
+      outlineAll(g);
       return L;
     },
 

@@ -103,79 +103,93 @@
   const RATIO = V_FRAC * 2.998e8 / VDRIFT;               // wave speed / drift speed
 
   /* ======================= COMPUTE TRAY ======================= */
+  // light "drawing" palette shared with the die / SM / tensor core levels
+  const N = { ink: '#16191d', mid: '#444a51', soft: '#7d838a', line: '#c8c5bc', faint: '#e2e0da', paper: '#fbfaf7', board: '#f6f4ee',
+    panel: '#f3f4f6', steel: '#8d96a0', mem: '#dfe3e7', mem2: '#e9ecef', cache: '#f1ede3', cacheS: '#9c8f6e', cacheT: '#6b5f42',
+    sub: '#efece4', subS: '#b3a98c', ip: '#f7f3ea', ipS: '#cdbf9b', cu: '#b87333', cuL: '#f3e3d3', blue: '#3d7fa6', red: '#e30613', redL: '#fdecec' };
+  function shadowDefs(svg) {
+    if (svg.querySelector('#n2sh')) return;
+    const d = el('defs', {}, svg);
+    const f = el('filter', { id: 'n2sh', x: '-10%', y: '-10%', width: '120%', height: '130%' }, d);
+    el('feDropShadow', { dx: 0, dy: 1.5, stdDeviation: 2.2, 'flood-color': '#16191d', 'flood-opacity': 0.12 }, f);
+  }
+  const SH = { filter: 'url(#n2sh)' };
+  function gpuPkg(g, gx, gy, sz) {
+    const k = sz / 120;
+    const pk = R(g, gx, gy, sz, sz, '#fff', Object.assign({ stroke: N.ink, 'stroke-width': 1.3, rx: 3 }, SH));
+    R(g, gx + 30 * k, gy + 26 * k, 28 * k, 68 * k, N.panel, { stroke: N.steel, 'stroke-width': 0.9 });
+    R(g, gx + 62 * k, gy + 26 * k, 28 * k, 68 * k, N.panel, { stroke: N.steel, 'stroke-width': 0.9 });
+    for (let q = 0; q < 4; q++) { R(g, gx + 9 * k, gy + 20 * k + q * 21 * k, 17 * k, 16 * k, N.mem, { stroke: N.steel, 'stroke-width': 0.7 }); R(g, gx + 94 * k, gy + 20 * k + q * 21 * k, 17 * k, 16 * k, N.mem, { stroke: N.steel, 'stroke-width': 0.7 }); }
+    return pk;
+  }
   function trayTop(s) {
-    T(s, 450, 22, 'REAR — NVLink connectors to the switch trays, power, coolant', { anchor: 'middle', size: 11, fill: K.soft, weight: 700 });
-    T(s, 450, 548, 'FRONT — network ports and storage (cold aisle)', { anchor: 'middle', size: 11, fill: K.soft, weight: 700 });
-    R(s, 70, 32, 760, 496, '#f1efe9');
+    shadowDefs(s);
+    T(s, 450, 22, 'REAR — NVLink connectors to the switch trays, power, coolant', { anchor: 'middle', size: 10.5, fill: N.soft, weight: 700 });
+    T(s, 450, 548, 'FRONT — network ports and storage (cold aisle)', { anchor: 'middle', size: 10.5, fill: N.soft, weight: 700 });
+    R(s, 70, 32, 760, 496, N.paper, Object.assign({ stroke: N.ink, 'stroke-width': 1.6, rx: 4 }, SH));
     // rear strip
-    R(s, 110, 40, 250, 26, '#55606b'); T(s, 235, 58, 'NVLink connectors', { anchor: 'middle', size: 10.5, fill: '#fff' });
-    R(s, 540, 40, 250, 26, '#55606b'); T(s, 665, 58, 'NVLink connectors', { anchor: 'middle', size: 10.5, fill: '#fff' });
-    R(s, 400, 40, 100, 26, C.gold); T(s, 450, 58, 'power (busbar)', { anchor: 'middle', size: 10, fill: '#fff' });
-    el('circle', { cx: 380, cy: 53, r: 8, fill: C.blue }, s); el('circle', { cx: 520, cy: 53, r: 8, fill: C.ret }, s);
+    R(s, 110, 40, 250, 24, N.panel, { stroke: N.steel }); T(s, 235, 56, 'NVLink connectors', { anchor: 'middle', size: 10.5, fill: N.mid });
+    R(s, 540, 40, 250, 24, N.panel, { stroke: N.steel }); T(s, 665, 56, 'NVLink connectors', { anchor: 'middle', size: 10.5, fill: N.mid });
+    R(s, 400, 40, 100, 24, N.cache, { stroke: N.cacheS }); T(s, 450, 56, 'power (busbar)', { anchor: 'middle', size: 10, fill: N.cacheT });
+    el('circle', { cx: 380, cy: 52, r: 7, fill: '#fff', stroke: N.blue, 'stroke-width': 2 }, s); el('circle', { cx: 520, cy: 52, r: 7, fill: '#fff', stroke: '#b5543c', 'stroke-width': 2 }, s);
     let target = null;
     [[90, 'Superchip board 1'], [470, 'Superchip board 2']].forEach(([bx, name], b) => {
-      R(s, bx, 92, 340, 300, C.pcb, { stroke: '#2f4436' });
-      T(s, bx + 8, 108, name, { size: 10.5, fill: '#fff', weight: 600 });
-      // two Blackwell GPUs
+      R(s, bx, 92, 340, 300, N.board, { stroke: N.steel, rx: 3 });
+      T(s, bx + 10, 108, name.toUpperCase(), { size: 9.5, fill: N.soft, weight: 700 });
       [bx + 28, bx + 192].forEach((gx, gi) => {
         const g = el('g', {}, s);
-        const pk = R(g, gx, 120, 120, 120, C.sub, { stroke: '#22302a' });
-        R(g, gx + 32, 146, 26, 68, C.die, { stroke: 'none' }); R(g, gx + 62, 146, 26, 68, C.die, { stroke: 'none' });
-        for (let k = 0; k < 4; k++) { R(g, gx + 10, 140 + k * 21, 18, 16, C.hbm, { stroke: 'none' }); R(g, gx + 92, 140 + k * 21, 18, 16, C.hbm, { stroke: 'none' }); }
-        T(g, gx + 60, 256, 'Blackwell GPU', { anchor: 'middle', size: 10.5, fill: '#fff' });
+        const pk = gpuPkg(g, gx, 120, 120);
+        T(g, gx + 60, 256, 'Blackwell GPU', { anchor: 'middle', size: 10.5, fill: N.mid, weight: 600 });
         if (b === 0 && gi === 1) { target = pulse(pk); g.setAttribute('data-go', '1'); g.style.cursor = 'pointer'; }
       });
-      // Grace CPU + LPDDR5X
-      R(s, bx + 125, 285, 90, 80, C.die, { stroke: 'none' }); T(s, bx + 170, 330, 'Grace CPU', { anchor: 'middle', size: 10.5, fill: '#fff' });
-      for (let k = 0; k < 3; k++) { R(s, bx + 85, 285 + k * 28, 30, 22, '#8f9aa6', { stroke: 'none' }); R(s, bx + 225, 285 + k * 28, 30, 22, '#8f9aa6', { stroke: 'none' }); }
-      T(s, bx + 100, 380, 'LPDDR5X', { anchor: 'middle', size: 9.5, fill: '#e2e0da' }); T(s, bx + 240, 380, 'LPDDR5X', { anchor: 'middle', size: 9.5, fill: '#e2e0da' });
-      // NVLink-C2C CPU ↔ GPUs
-      P(s, `M${bx + 150},285 L${bx + 88},240`, '#7fd0c0', 2.4); P(s, `M${bx + 190},285 L${bx + 252},240`, '#7fd0c0', 2.4);
-      // coolant to cold plates (dashed)
-      P(s, `M${b ? 520 : 380},61 V80 H${bx + 88} V120 M${bx + 252},80 V120 M${bx + 170},80 V285`, b ? C.ret : C.blue, 1.4, { 'stroke-dasharray': '5 4', opacity: 0.7 });
+      R(s, bx + 125, 285, 90, 80, '#eef1f3', Object.assign({ stroke: N.ink, 'stroke-width': 1.2, rx: 2 }, SH)); T(s, bx + 170, 330, 'Grace CPU', { anchor: 'middle', size: 10.5, fill: N.ink, weight: 600 });
+      for (let k = 0; k < 3; k++) { R(s, bx + 85, 285 + k * 28, 30, 22, N.mem, { stroke: N.steel, 'stroke-width': 0.8 }); R(s, bx + 225, 285 + k * 28, 30, 22, N.mem, { stroke: N.steel, 'stroke-width': 0.8 }); }
+      T(s, bx + 100, 380, 'LPDDR5X', { anchor: 'middle', size: 9, fill: N.soft }); T(s, bx + 240, 380, 'LPDDR5X', { anchor: 'middle', size: 9, fill: N.soft });
+      P(s, `M${bx + 150},285 L${bx + 88},240`, N.blue, 1.6); P(s, `M${bx + 190},285 L${bx + 252},240`, N.blue, 1.6);
+      P(s, `M${b ? 520 : 380},59 V80 H${bx + 88} V120 M${bx + 252},80 V120 M${bx + 170},80 V285`, b ? '#b5543c' : N.blue, 1.1, { 'stroke-dasharray': '4 4', opacity: 0.6 });
     });
-    T(s, 260, 276, 'NVLink-C2C', { anchor: 'middle', size: 10, fill: '#cdeee7' });
+    T(s, 262, 276, 'NVLink-C2C', { anchor: 'middle', size: 9.5, fill: N.blue, weight: 600 });
     // front strip
-    for (let k = 0; k < 4; k++) { R(s, 100 + k * 78, 430, 66, 40, '#d6d3cc'); T(s, 133 + k * 78, 454, 'NIC', { anchor: 'middle', size: 10 }); }
-    for (let k = 0; k < 2; k++) { R(s, 420 + k * 70, 430, 60, 40, '#c7c3ba'); T(s, 450 + k * 70, 454, 'DPU', { anchor: 'middle', size: 10 }); }
-    for (let k = 0; k < 4; k++) R(s, 590 + k * 46, 412, 36, 92, '#e9e7e1');
-    T(s, 682, 426, 'E1.S NVMe', { anchor: 'middle', size: 9.5 });
-    R(s, 780, 440, 34, 20, '#e9e7e1'); T(s, 797, 475, 'M.2', { anchor: 'middle', size: 9.5 });
-    T(s, 255, 492, '4 × ConnectX NICs — GPU network', { anchor: 'middle', size: 10.5, fill: K.mid });
-    T(s, 485, 492, '2 × BlueField-3', { anchor: 'middle', size: 10.5, fill: K.mid });
+    for (let k = 0; k < 4; k++) { R(s, 100 + k * 78, 430, 66, 40, '#fff', { stroke: N.steel, rx: 2 }); T(s, 133 + k * 78, 454, 'NIC', { anchor: 'middle', size: 10, fill: N.mid }); }
+    for (let k = 0; k < 2; k++) { R(s, 420 + k * 70, 430, 60, 40, N.panel, { stroke: N.steel, rx: 2 }); T(s, 450 + k * 70, 454, 'DPU', { anchor: 'middle', size: 10, fill: N.mid }); }
+    for (let k = 0; k < 4; k++) R(s, 590 + k * 46, 412, 36, 92, '#fff', { stroke: N.steel, rx: 2 });
+    T(s, 682, 426, 'E1.S NVMe', { anchor: 'middle', size: 9.5, fill: N.mid });
+    R(s, 780, 440, 34, 20, '#fff', { stroke: N.steel }); T(s, 797, 475, 'M.2', { anchor: 'middle', size: 9.5, fill: N.mid });
+    T(s, 255, 492, '4 × ConnectX NICs — GPU network', { anchor: 'middle', size: 10.5, fill: N.soft });
+    T(s, 485, 492, '2 × BlueField-3', { anchor: 'middle', size: 10.5, fill: N.soft });
     return { target };
   }
   function trayFront(s) {
-    T(s, 60, 34, 'Front panel (1U = 44.45 mm tall)', { size: 12.5, weight: 700 });
-    R(s, 60, 50, 780, 72, '#d6d3cc');
-    for (let k = 0; k < 4; k++) { R(s, 110 + k * 62, 66, 48, 34, '#2b323b'); }
-    T(s, 233, 140, '4 × QSFP cages — ConnectX NICs', { anchor: 'middle', size: 11 });
-    for (let k = 0; k < 2; k++) { R(s, 400 + k * 52, 70, 38, 26, '#55606b'); }
-    T(s, 445, 140, '2 × BlueField-3', { anchor: 'middle', size: 11 });
-    for (let k = 0; k < 4; k++) R(s, 590 + k * 46, 56, 36, 60, '#f1efe9');
-    T(s, 682, 140, '4 × E1.S NVMe bays', { anchor: 'middle', size: 11 });
-    R(s, 790, 74, 28, 22, '#2b323b'); T(s, 804, 140, 'mgmt', { anchor: 'middle', size: 11 });
-    // section through the GPU row
-    T(s, 60, 196, 'Section through the GPU row (side by side)', { size: 12.5, weight: 700 });
-    R(s, 60, 212, 780, 8, '#9aa3ab', { stroke: 'none' }); R(s, 60, 360, 780, 8, '#9aa3ab', { stroke: 'none' });
-    T(s, 848, 220, 'lid', { size: 10.5, fill: K.soft }); T(s, 848, 368, 'tray floor', { size: 10.5, fill: K.soft });
-    R(s, 80, 330, 340, 12, C.pcb, { stroke: 'none' }); R(s, 480, 330, 340, 12, C.pcb, { stroke: 'none' });
+    shadowDefs(s);
+    T(s, 60, 34, 'FRONT PANEL (1U = 44.45 MM TALL)', { size: 10.5, weight: 700, fill: N.soft });
+    R(s, 60, 50, 780, 72, N.paper, Object.assign({ stroke: N.ink, 'stroke-width': 1.5, rx: 3 }, SH));
+    for (let k = 0; k < 4; k++) R(s, 110 + k * 62, 66, 48, 34, N.mem, { stroke: N.steel });
+    T(s, 233, 140, '4 × QSFP cages — ConnectX NICs', { anchor: 'middle', size: 11, fill: N.mid });
+    for (let k = 0; k < 2; k++) R(s, 400 + k * 52, 70, 38, 26, N.panel, { stroke: N.steel });
+    T(s, 445, 140, '2 × BlueField-3', { anchor: 'middle', size: 11, fill: N.mid });
+    for (let k = 0; k < 4; k++) R(s, 590 + k * 46, 56, 36, 60, '#fff', { stroke: N.steel });
+    T(s, 682, 140, '4 × E1.S NVMe bays', { anchor: 'middle', size: 11, fill: N.mid });
+    R(s, 790, 74, 28, 22, N.mem, { stroke: N.steel }); T(s, 804, 140, 'mgmt', { anchor: 'middle', size: 11, fill: N.mid });
+    T(s, 60, 196, 'SECTION THROUGH THE GPU ROW', { size: 10.5, weight: 700, fill: N.soft });
+    R(s, 60, 212, 780, 8, N.panel, { stroke: N.steel }); R(s, 60, 360, 780, 8, N.panel, { stroke: N.steel });
+    T(s, 848, 220, 'lid', { size: 10.5, fill: N.soft }); T(s, 848, 368, 'floor', { size: 10.5, fill: N.soft });
+    R(s, 80, 330, 340, 12, N.board, { stroke: N.steel }); R(s, 480, 330, 340, 12, N.board, { stroke: N.steel });
     let target = null;
     [110, 270, 510, 670].forEach((x, i) => {
       const g = el('g', {}, s);
-      R(g, x, 318, 120, 12, C.sub, { stroke: 'none' });
-      R(g, x + 10, 306, 100, 12, '#c9b98a', { stroke: 'none' });
-      R(g, x + 14, 290, 20, 16, C.hbm, { stroke: 'none' }); R(g, x + 38, 290, 44, 16, C.die, { stroke: 'none' }); R(g, x + 86, 290, 20, 16, C.hbm, { stroke: 'none' });
-      R(g, x + 4, 258, 112, 30, C.cu, { stroke: '#7a4b22' });
-      L(g, x + 30, 258, x + 30, 228, C.blue, 4); L(g, x + 90, 258, x + 90, 228, C.ret, 4);
-      if (i === 1) { target = pulse(g.firstChild); g.setAttribute('data-go', '1'); g.style.cursor = 'pointer'; }
+      R(g, x, 318, 120, 12, N.sub, { stroke: N.subS });
+      R(g, x + 10, 306, 100, 12, N.ip, { stroke: N.ipS });
+      R(g, x + 14, 290, 20, 16, N.mem, { stroke: N.steel, 'stroke-width': 0.8 }); R(g, x + 38, 290, 44, 16, N.panel, { stroke: N.ink, 'stroke-width': 0.9 }); R(g, x + 86, 290, 20, 16, N.mem, { stroke: N.steel, 'stroke-width': 0.8 });
+      R(g, x + 4, 258, 112, 30, N.cuL, Object.assign({ stroke: N.cu, rx: 2 }, SH));
+      L(g, x + 30, 258, x + 30, 228, N.blue, 3); L(g, x + 90, 258, x + 90, 228, '#b5543c', 3);
+      if (i === 1) { target = pulse(g.children[5]); g.setAttribute('data-go', '1'); g.style.cursor = 'pointer'; }
     });
     label(s, 284, 272, 300, 250, 'cold plate', {});
     label(s, 310, 298, 330, 285, 'HBM + GPU dies', {});
     label(s, 340, 312, 350, 404, 'interposer on package substrate', {});
     label(s, 200, 336, 200, 404, 'board', {});
-    L(s, 60, 228, 840, 228, C.blue, 3, { opacity: 0.35 });
-    T(s, 450, 440, 'liquid goes in and out through the rear; cold plates sit directly on the CPUs and GPUs', { anchor: 'middle', size: 11.5, fill: K.mid });
+    L(s, 60, 228, 840, 228, N.blue, 2, { opacity: 0.3 });
+    T(s, 450, 440, 'liquid goes in and out through the rear; cold plates sit directly on the CPUs and GPUs', { anchor: 'middle', size: 11.5, fill: N.mid });
     return { target };
   }
 
@@ -183,39 +197,38 @@
   // geometry shared by the top view and the section (same x positions)
   const G = { hbmL: [262, 330], dieL: [342, 446], dieR: [454, 558], hbmR: [570, 638] };
   function pkgTop(s, bare) {
-    if (!bare) T(s, 20, 20, 'Top view', { size: 12, weight: 700 });
-    R(s, 220, 26, 460, 236, C.sub, { stroke: '#22302a' });
-    R(s, 250, 42, 400, 204, '#b9b39f', { stroke: '#6b6551' });
-    T(s, 256, 238, 'interposer (CoWoS-L: RDL + silicon bridges)', { size: 10, fill: '#3a3a30' });
-    const dl = R(s, G.dieL[0], 66, G.dieL[1] - G.dieL[0], 156, C.die, { stroke: 'none' });
-    const dr = R(s, G.dieR[0], 66, G.dieR[1] - G.dieR[0], 156, C.die, { stroke: 'none' });
-    T(s, 394, 150, 'compute die 1', { anchor: 'middle', size: 10.5, fill: '#fff' }); T(s, 506, 150, 'compute die 2', { anchor: 'middle', size: 10.5, fill: '#fff' });
+    shadowDefs(s);
+    if (!bare) T(s, 20, 20, 'TOP VIEW', { size: 10.5, weight: 700, fill: N.soft });
+    R(s, 220, 26, 460, 236, N.sub, Object.assign({ stroke: N.subS, 'stroke-width': 1.2, rx: 3 }, SH));
+    R(s, 250, 42, 400, 204, N.ip, { stroke: N.ipS });
+    T(s, 256, 238, 'interposer (CoWoS-L: RDL + silicon bridges)', { size: 9.5, fill: N.cacheT });
+    const dl = R(s, G.dieL[0], 66, G.dieL[1] - G.dieL[0], 156, N.paper, Object.assign({ stroke: N.ink, 'stroke-width': 1.4 }, SH));
+    const dr = R(s, G.dieR[0], 66, G.dieR[1] - G.dieR[0], 156, N.paper, Object.assign({ stroke: N.ink, 'stroke-width': 1.4 }, SH));
+    [G.dieL, G.dieR].forEach(([a, b]) => { for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) R(s, a + 10 + c * 22, 78 + r * 22, 18, 16, N.panel, { stroke: '#c3c9cf', 'stroke-width': 0.6 }); });
+    T(s, 394, 236 - 6, 'compute die 1', { anchor: 'middle', size: 10, fill: N.ink, weight: 600 }); T(s, 506, 236 - 6, 'compute die 2', { anchor: 'middle', size: 10, fill: N.ink, weight: 600 });
     const hbm = [];
-    [G.hbmL, G.hbmR].forEach(([a, b]) => { for (let k = 0; k < 4; k++) hbm.push(R(s, a, 66 + k * 40, b - a, 34, C.hbm, { stroke: 'none' })); });
-    T(s, 296, 60, 'HBM ×4', { anchor: 'middle', size: 10, fill: K.ink }); T(s, 604, 60, 'HBM ×4', { anchor: 'middle', size: 10, fill: K.ink });
-    // bridges (dashed, underneath)
-    [[444, 456], [328, 344], [556, 572]].forEach(([a, b]) => R(s, a - 4, 78, b - a + 8, 132, 'none', { stroke: C.gold, 'stroke-dasharray': '4 3', 'stroke-width': 1.4 }));
-    // section line
-    L(s, 230, 125, 670, 125, C.red, 1, { 'stroke-dasharray': '8 4 2 4' });
-    T(s, 226, 129, 'A', { anchor: 'end', size: 12, weight: 700, fill: C.red }); T(s, 674, 129, 'A', { size: 12, weight: 700, fill: C.red });
+    [G.hbmL, G.hbmR].forEach(([a, b]) => { for (let k = 0; k < 4; k++) hbm.push(R(s, a, 66 + k * 40, b - a, 34, N.mem, { stroke: N.steel })); });
+    T(s, 296, 60, 'HBM ×4', { anchor: 'middle', size: 10, fill: N.mid, weight: 600 }); T(s, 604, 60, 'HBM ×4', { anchor: 'middle', size: 10, fill: N.mid, weight: 600 });
+    [[444, 456], [328, 344], [556, 572]].forEach(([a, b]) => R(s, a - 4, 78, b - a + 8, 132, 'none', { stroke: '#c9a227', 'stroke-dasharray': '4 3', 'stroke-width': 1.3 }));
+    L(s, 230, 125, 670, 125, N.red, 1, { 'stroke-dasharray': '8 4 2 4' });
+    T(s, 226, 129, 'A', { anchor: 'end', size: 12, weight: 700, fill: N.red }); T(s, 674, 129, 'A', { size: 12, weight: 700, fill: N.red });
     return { dl, dr, hbm };
   }
   function pkgSection(s, bare) {
-    if (!bare) T(s, 20, 300, 'Section A–A (front)', { size: 12, weight: 700 });
-    for (let x = 236; x <= 664; x += 18) el('circle', { cx: x, cy: 528, r: 7, fill: '#b9bcc0', stroke: K.mid }, s);
-    R(s, 220, 478, 460, 42, C.sub, { stroke: '#22302a' }); for (let k = 0; k < 4; k++) L(s, 220, 486 + k * 8, 680, 486 + k * 8, '#6f8a76', 0.8);
-    for (let x = 258; x <= 642; x += 14) el('circle', { cx: x, cy: 472, r: 4.5, fill: '#b9bcc0', stroke: K.mid }, s);
-    R(s, 250, 430, 400, 38, '#b9b39f', { stroke: '#6b6551' }); for (let k = 0; k < 4; k++) L(s, 250, 436 + k * 7, 650, 436 + k * 7, '#8a846c', 0.7);
-    [[440, 460], [326, 346], [554, 574]].forEach(([a, b]) => R(s, a - 10, 432, b - a + 20, 14, C.si, { stroke: '#6b7480' }));
-    for (let x = 262; x <= 640; x += 26) L(s, x, 446, x, 468, C.cu, 1.6);
-    for (let x = 264; x <= 636; x += 8) el('circle', { cx: x, cy: 426, r: 2.6, fill: '#b9bcc0' }, s);
-    // compute dies: flip-chip, BEOL faces down
-    [G.dieL, G.dieR].forEach(([a, b]) => { R(s, a, 346, b - a, 62, C.die, { stroke: 'none' }); R(s, a, 408, b - a, 14, '#6c7a8a', { stroke: 'none' }); });
-    // HBM stacks: base die + 8 DRAM dies, TSVs
+    shadowDefs(s);
+    if (!bare) T(s, 20, 300, 'SECTION A–A (FRONT)', { size: 10.5, weight: 700, fill: N.soft });
+    for (let x = 236; x <= 664; x += 18) el('circle', { cx: x, cy: 528, r: 7, fill: '#e6e9ec', stroke: N.steel }, s);
+    R(s, 220, 478, 460, 42, N.sub, { stroke: N.subS }); for (let k = 0; k < 4; k++) L(s, 220, 486 + k * 8, 680, 486 + k * 8, '#d8d0b8', 0.8);
+    for (let x = 258; x <= 642; x += 14) el('circle', { cx: x, cy: 472, r: 4.5, fill: '#e6e9ec', stroke: N.steel }, s);
+    R(s, 250, 430, 400, 38, N.ip, { stroke: N.ipS }); for (let k = 0; k < 4; k++) L(s, 250, 436 + k * 7, 650, 436 + k * 7, '#e3d8bd', 0.7);
+    [[440, 460], [326, 346], [554, 574]].forEach(([a, b]) => R(s, a - 10, 432, b - a + 20, 14, '#e6e9ec', { stroke: N.steel }));
+    for (let x = 262; x <= 640; x += 26) L(s, x, 446, x, 468, N.cu, 1.4);
+    for (let x = 264; x <= 636; x += 8) el('circle', { cx: x, cy: 426, r: 2.4, fill: '#c3c9cf' }, s);
+    [G.dieL, G.dieR].forEach(([a, b]) => { R(s, a, 346, b - a, 62, N.panel, Object.assign({ stroke: N.ink, 'stroke-width': 1.2 }, SH)); R(s, a, 408, b - a, 14, N.cuL, { stroke: N.cu, 'stroke-width': 0.9 }); });
     [G.hbmL, G.hbmR].forEach(([a, b]) => {
-      R(s, a, 408, b - a, 14, '#7d8794', { stroke: 'none' });
-      for (let k = 0; k < 8; k++) R(s, a, 336 + k * 9, b - a, 8, k % 2 ? C.hbm : C.hbm2, { stroke: 'none' });
-      for (let x = a + 10; x < b; x += 16) L(s, x, 336, x, 420, C.cu, 1.4);
+      R(s, a, 408, b - a, 14, '#cfd5db', { stroke: N.steel });
+      for (let k = 0; k < 8; k++) R(s, a, 336 + k * 9, b - a, 8, k % 2 ? N.mem : N.mem2, { stroke: N.steel, 'stroke-width': 0.6 });
+      for (let x = a + 10; x < b; x += 16) L(s, x, 336, x, 420, N.cu, 1.2);
     });
     if (bare) return;
     label(s, 394, 360, 394, 316, 'compute die (silicon on top)', { size: 10.5 });

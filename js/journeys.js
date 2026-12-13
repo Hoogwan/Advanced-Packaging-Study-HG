@@ -20,6 +20,7 @@
     J = journeys()[app];
     root.innerHTML = `
       <div class="jy-intro"></div>
+      <div class="jy-box">
       <div class="jy-path" role="tablist" aria-label="Journey stages"></div>
       <div class="cs-body">
         <div class="cs-figure"><svg class="cs-svg" viewBox="0 0 760 400" role="img"></svg></div>
@@ -37,6 +38,7 @@
             <button class="cs-play"></button>
           </div>
         </div>
+      </div>
       </div>`;
     root.querySelector('.cs-prev').addEventListener('click', () => { move(-1); userTouched(); });
     root.querySelector('.cs-next').addEventListener('click', () => { move(1); userTouched(); });
