@@ -34,6 +34,7 @@
   }
   // the hero: a cute electron (round, big eyes, blush, a little '−' on the forehead, waving arms)
   function mascot(p, n) {
+    if (window.__eDot) { const d = window.__eDot(p, 4); return { g: d.g, set: (x, y) => d.set(x, y) }; }
     const g = el('g', {}, p);
     const body = el('g', {}, g);
     el('circle', { r: 19, fill: '#4aa3e8', opacity: 0.18 }, body);
@@ -517,6 +518,297 @@
     }
   ];
 
+
+  /* ---------------- adventure detail: semiconductor cross-section style ---------------- */
+  function matDefs(svg) {
+    shadowDefs(svg);
+    const d = el('defs', {}, svg);
+    const hatch = (id, col, bg, ang, gap) => { const p = el('pattern', { id, width: gap, height: gap, patternUnits: 'userSpaceOnUse', patternTransform: `rotate(${ang})` }, d); el('rect', { width: gap, height: gap, fill: bg }, p); el('line', { x1: 0, y1: 0, x2: 0, y2: gap, stroke: col, 'stroke-width': 1 }, p); };
+    hatch('mSi', '#d5dae0', '#f2f4f6', 45, 7);
+    hatch('mPoly', '#aab2bb', '#e4e8ec', -45, 5);
+    hatch('mPolyOn', '#e89aa0', '#fdecec', -45, 5);
+    const lg = (id, a, b, vert) => { const g = el('linearGradient', { id, x1: 0, y1: 0, x2: vert ? 0 : 1, y2: vert ? 1 : 0 }, d); el('stop', { offset: '0', 'stop-color': a }, g); el('stop', { offset: '1', 'stop-color': b }, g); };
+    lg('mCu', '#f1cda9', '#c98a55', true);
+    lg('mCuV', '#f1cda9', '#c98a55', false);
+    const rg = el('radialGradient', { id: 'mBump', cx: '35%', cy: '35%', r: '75%' }, d); el('stop', { offset: '0', 'stop-color': '#ffffff' }, rg); el('stop', { offset: '1', 'stop-color': '#a9b0b8' }, rg);
+    const eg = el('radialGradient', { id: 'eGlow' }, d); el('stop', { offset: '0', 'stop-color': '#4aa3e8', 'stop-opacity': 0.75 }, eg); el('stop', { offset: '1', 'stop-color': '#4aa3e8', 'stop-opacity': 0 }, eg);
+  }
+  const M = {
+    si: (p, x, y, w, h) => R(p, x, y, w, h, 'url(#mSi)', { stroke: '#a9b0b8', 'stroke-width': 0.8 }),
+    nplus: (p, x, y, w, h) => R(p, x, y, w, h, '#d9e7f4', { stroke: '#7fa9c9', 'stroke-width': 0.9, rx: 12 }),
+    ox: (p, x, y, w, h) => R(p, x, y, w, h, '#f8f4e8', { stroke: '#dccfa9', 'stroke-width': 0.7 }),
+    lowk: (p, x, y, w, h) => R(p, x, y, w, h, '#f4f6f1', { stroke: '#ccd4c6', 'stroke-width': 0.7 }),
+    cu: (p, x, y, w, h) => R(p, x, y, w, h, 'url(#mCu)', { stroke: '#9a5b2c', 'stroke-width': 0.8 }),
+    cuV: (p, x, y, w, h) => R(p, x, y, w, h, 'url(#mCuV)', { stroke: '#9a5b2c', 'stroke-width': 0.8 }),
+    w: (p, x, y, w, h) => R(p, x, y, w, h, '#c6cbd1', { stroke: '#8d96a0', 'stroke-width': 0.8 }),
+    gate: (p, x, y, w, h) => R(p, x, y, w, h, 'url(#mPoly)', { stroke: N.ink, 'stroke-width': 1 }),
+    bump: (p, cx, cy, r) => el('ellipse', { cx, cy, rx: r, ry: r * 0.78, fill: 'url(#mBump)', stroke: '#8d96a0', 'stroke-width': 0.8 }, p)
+  };
+  // an electron: a small glowing dot
+  function eDot(p, r) {
+    const g = el('g', { transform: 'translate(-99,-99)' }, p);
+    el('circle', { r: (r || 4) * 2.8, fill: 'url(#eGlow)' }, g);
+    el('circle', { r: r || 4, fill: '#2f8fd8', stroke: '#fff', 'stroke-width': 1 }, g);
+    return { g, set(x, y) { g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`); }, hide() { g.setAttribute('transform', 'translate(-99,-99)'); } };
+  }
+  const eDots = (p, n, r) => Array.from({ length: n }, () => eDot(p, r || 3.2));
+  const lead = (p, x, y, lx, ly, text) => label(p, x, y, lx, ly, text, { size: 10.5, col: N.mid });
+  function legend(p, x, y, kinds) {
+    const sw = { si: ['url(#mSi)', '#a9b0b8', 'silicon'], nplus: ['#d9e7f4', '#7fa9c9', 'n+ silicon'], ox: ['#f8f4e8', '#dccfa9', 'oxide (insulator)'], lowk: ['#f4f6f1', '#ccd4c6', 'low-k dielectric'], cu: ['url(#mCu)', '#9a5b2c', 'copper'], w: ['#c6cbd1', '#8d96a0', 'tungsten plug'], gate: ['url(#mPoly)', N.ink, 'gate'], e: [null, null, 'electron'] };
+    kinds.forEach((k, i) => {
+      const yy = y + i * 18, [f, st, lab] = sw[k];
+      if (k === 'e') { const d = eDot(p, 3.4); d.set(x + 8, yy + 6); } else R(p, x, yy, 16, 12, f, { stroke: st, 'stroke-width': 0.8 });
+      T(p, x + 24, yy + 10, lab, { size: 10, fill: N.mid });
+    });
+  }
+  // one DRAM cell (1 transistor + 1 capacitor), shared by "cell" and "write"
+  function dramCell(s) {
+    M.ox(s, 40, 52, 804, 304);
+    M.si(s, 40, 356, 804, 176);
+    T(s, 832, 522, 'p-type silicon (DRAM die)', { anchor: 'end', size: 10.5, fill: N.mid });
+    M.nplus(s, 250, 346, 132, 40); M.nplus(s, 468, 346, 132, 40);
+    M.ox(s, 370, 344, 110, 8);
+    el('path', { d: 'M370,344 L358,344 Q362,300 370,292 Z', fill: '#f8f4e8', stroke: '#dccfa9' }, s);
+    el('path', { d: 'M480,344 L492,344 Q488,300 480,292 Z', fill: '#f8f4e8', stroke: '#dccfa9' }, s);
+    const gate = M.gate(s, 370, 288, 110, 56);
+    const ch = R(s, 382, 352, 86, 5, '#4aa3e8', { stroke: 'none', opacity: 0 });
+    M.w(s, 300, 142, 28, 206);
+    const bl = M.cu(s, 60, 112, 290, 30);
+    M.w(s, 522, 300, 28, 48);
+    R(s, 492, 76, 88, 226, '#e9ecef', Object.assign({ stroke: N.steel }, SH));
+    R(s, 502, 86, 68, 216, '#f8f4e8', { stroke: '#dccfa9' });
+    const node = R(s, 512, 96, 48, 206, '#dfe3e7', { stroke: N.steel });
+    const charges = []; for (let k = 0; k < 8; k++) charges.push(T(s, 536, 122 + k * 23, '+', { anchor: 'middle', size: 15, fill: C.red, weight: 700 }));
+    lead(s, 120, 127, 120, 96, 'bitline (copper)');
+    lead(s, 314, 220, 220, 220, 'contact plug');
+    lead(s, 425, 300, 425, 262, 'wordline = gate');
+    lead(s, 425, 348, 330, 450, 'gate oxide');
+    lead(s, 575, 160, 640, 140, 'storage capacitor');
+    lead(s, 560, 250, 640, 236, 'storage node');
+    lead(s, 316, 380, 230, 470, 'n+ source / drain');
+    legend(s, 690, 380, ['si', 'nplus', 'ox', 'cu', 'w', 'gate', 'e']);
+    const path = [[120, 127], [314, 127], [314, 352], [425, 356], [536, 352], [536, 300], [536, 200]];
+    return { gate, ch, charges, path, bl, node };
+  }
+  // the bridge section: HBM base die ↔ silicon bridge ↔ compute die (shared by "interposer" and "return")
+  function bridgeSection(s, y0) {
+    const Y = y0 || 0;
+    R(s, 40, Y + 52, 190, 96, 'url(#mSi)', Object.assign({ stroke: N.ink }, SH)); T(s, 135, Y + 46, 'HBM base die', { anchor: 'middle', size: 11, weight: 600 });
+    R(s, 670, Y + 52, 190, 96, 'url(#mSi)', Object.assign({ stroke: N.ink }, SH)); T(s, 765, Y + 46, 'compute die', { anchor: 'middle', size: 11, weight: 600 });
+    M.lowk(s, 40, Y + 136, 190, 12); M.lowk(s, 670, Y + 136, 190, 12);
+    M.ox(s, 40, Y + 172, 820, 168);
+    T(s, 52, Y + 334, 'interposer (RDL)', { size: 10.5, fill: N.mid });
+    M.si(s, 150, Y + 236, 600, 70); T(s, 450, Y + 296, 'silicon bridge', { anchor: 'middle', size: 10.5, fill: N.mid, weight: 600 });
+    M.lowk(s, 150, Y + 196, 600, 40);
+    M.bump(s, 168, Y + 160, 12); M.bump(s, 732, Y + 160, 12);
+    M.cuV(s, 162, Y + 170, 12, 34); M.cuV(s, 726, Y + 170, 12, 34);
+    const wire = M.cu(s, 162, Y + 200, 576, 8);
+    M.cu(s, 150, Y + 228, 600, 6);
+    return { wire, yWire: Y + 204, yGnd: Y + 231 };
+  }
+
+  const DRAW2 = {
+    cell(s) {
+      const c = dramCell(s);
+      const es = eDots(s, 5);
+      const wv = wave(s, { x0: 60, x1: 350, y: 127, amp: 8, speed: 0.5, field: [146, 170] });
+      const dl = T(s, 70, 196, '', { size: 12, mono: true, fill: C.red });
+      return t => {
+        const k = (t % 7) / 7, open = k > 0.2;
+        c.gate.setAttribute('fill', open ? 'url(#mPolyOn)' : 'url(#mPoly)'); c.gate.setAttribute('stroke', open ? C.red : N.ink);
+        c.ch.setAttribute('opacity', open ? 0.85 : 0);
+        const u = clamp((k - 0.22) / 0.45, 0, 1);
+        es.forEach((e, i) => { const v = clamp(u * 1.25 - i * 0.06, 0, 1); if (open && v > 0 && v < 1) { const [x, y] = along(c.path, v); e.set(x, y); } else e.hide(); });
+        c.charges.forEach((ch, i) => ch.setAttribute('opacity', i < 8 - Math.round(u * 3) ? 1 : 0.15));
+        if (k > 0.5) { wv(t); dl.textContent = 'bitline: VDD/2 → VDD/2 + δ'; } else dl.textContent = '';
+      };
+    },
+    sense(s) {
+      M.cu(s, 60, 140, 400, 12); M.cu(s, 60, 400, 400, 12);
+      T(s, 60, 130, 'bitline', { size: 11, weight: 600 }); T(s, 60, 432, 'reference bitline', { size: 11, weight: 600 });
+      // waveform
+      R(s, 70, 196, 340, 170, '#fff', { stroke: N.line, rx: 4 });
+      T(s, 80, 214, 'VDD', { size: 9.5, fill: N.soft }); T(s, 80, 284, 'VDD/2', { size: 9.5, fill: N.soft }); T(s, 80, 356, '0', { size: 9.5, fill: N.soft });
+      L(s, 120, 280, 400, 280, N.faint, 1, { 'stroke-dasharray': '3 3' });
+      P(s, 'M120,280 L220,280 Q240,272 250,272 L270,272 Q300,272 320,212 L400,210', C.red, 2);
+      P(s, 'M120,280 L250,280 L270,280 Q300,280 320,350 L400,352', N.ink, 2);
+      T(s, 236, 264, 'δ', { size: 12, fill: C.red, weight: 700 });
+      const cur = L(s, 120, 204, 120, 360, C.red, 1, { 'stroke-dasharray': '2 3' });
+      // the latch: two cross-coupled inverters
+      R(s, 480, 92, 330, 368, '#fff', Object.assign({ stroke: N.ink, rx: 6 }, SH)); T(s, 496, 114, 'SENSE AMPLIFIER', { size: 10, weight: 700, fill: N.soft });
+      L(s, 500, 134, 790, 134, C.red, 2); T(s, 795, 138, 'VDD', { size: 10, fill: C.red, weight: 700 });
+      L(s, 500, 424, 790, 424, N.ink, 2); T(s, 795, 428, 'GND', { size: 10, weight: 700 });
+      const fet = (x, y, n) => { const r = R(s, x - 26, y - 20, 52, 40, '#fff', { stroke: N.ink, rx: 4 }); T(s, x, y - 3, n, { anchor: 'middle', size: 11, weight: 700 }); const st = T(s, x, y + 12, 'off', { anchor: 'middle', size: 9, fill: N.soft }); return { r, st }; };
+      const P1 = fet(570, 200, 'p'), N1 = fet(570, 358, 'n'), P2 = fet(720, 200, 'p'), N2 = fet(720, 358, 'n');
+      [570, 720].forEach(x => { L(s, x, 134, x, 180); L(s, x, 220, x, 338); L(s, x, 378, x, 424); });
+      // outputs: left node = bitline, right node = reference; cross-coupled gates
+      L(s, 460, 146, 520, 146, N.cu, 3); L(s, 520, 146, 520, 279); L(s, 520, 279, 570, 279);
+      L(s, 460, 406, 770, 406, N.cu, 3); L(s, 770, 406, 770, 279); L(s, 770, 279, 720, 279);
+      el('circle', { cx: 570, cy: 279, r: 3.5, fill: N.ink }, s); el('circle', { cx: 720, cy: 279, r: 3.5, fill: N.ink }, s);
+      P(s, 'M570,279 L640,279 L660,250 L694,250 L694,200', N.soft, 1, { 'stroke-dasharray': '3 2' });
+      P(s, 'M720,279 L650,279 L630,330 L596,330 L596,358', N.soft, 1, { 'stroke-dasharray': '3 2' });
+      T(s, 530, 296, 'bitline node', { size: 9.5, fill: N.soft }); T(s, 730, 296, 'reference node', { size: 9.5, fill: N.soft });
+      P(s, 'M810,279 L860,279', N.cu, 4); T(s, 812, 270, '→ TSV', { size: 10.5, weight: 600 });
+      const wv = wave(s, { x0: 60, x1: 460, y: 146, amp: 9, speed: 0.45, field: [160, 186] });
+      const es = eDots(s, 4, 3);
+      const out = wave(s, { x0: 810, x1: 860, y: 279, amp: 6, speed: 0.8, field: [286, 300] });
+      const on = (f, v, col) => { f.r.setAttribute('fill', v ? (col === 'p' ? N.redL : '#eef4fa') : '#fff'); f.r.setAttribute('stroke', v ? (col === 'p' ? C.red : '#3d7fa6') : N.ink); f.st.textContent = v ? 'ON' : 'off'; f.st.setAttribute('fill', v ? (col === 'p' ? C.red : '#3d7fa6') : N.soft); };
+      return t => {
+        const k = (t % 6) / 6, latched = k > 0.45;
+        if (k < 0.45) wv(t);
+        on(P1, latched, 'p'); on(N2, latched, 'n'); on(N1, false, 'n'); on(P2, false, 'p');
+        cur.setAttribute('x1', 120 + k * 280); cur.setAttribute('x2', 120 + k * 280);
+        es.forEach((e, i) => { if (latched) { const u = ((t * 0.7) + i / 4) % 1; e.set(720, 424 - u * 145); } else e.hide(); });
+        if (k > 0.7) out(t);
+      };
+    },
+    tsv(s) {
+      const dieY = [56, 150, 244, 338, 432];
+      dieY.forEach((y, k) => {
+        M.si(s, 200, y, 500, 62); M.lowk(s, 200, y + 62, 500, 8);
+        T(s, 190, y + 36, k === 4 ? 'base die' : `DRAM die ${8 - k}`, { anchor: 'end', size: 11, weight: 600 });
+        if (k < 4) { R(s, 200, y + 70, 500, 24, '#f6f3ea', { stroke: 'none' }); }
+      });
+      T(s, 190, 40, '(dies above not shown)', { anchor: 'end', size: 10, fill: N.soft });
+      const cols = [330, 450, 570];
+      cols.forEach(x => dieY.forEach((y, k) => {
+        R(s, x - 12, y, 24, 70, '#f8f4e8', { stroke: '#dccfa9', 'stroke-width': 0.7 });
+        M.cuV(s, x - 7, y, 14, 70);
+        if (k < 4) M.bump(s, x, y + 82, 12);
+      }));
+      lead(s, 457, 90, 760, 80, 'copper TSV');
+      lead(s, 440, 100, 760, 110, 'oxide liner (dielectric)');
+      lead(s, 462, 232, 760, 226, 'micro-bump');
+      lead(s, 640, 226, 760, 256, 'underfill');
+      lead(s, 680, 120, 760, 146, 'wiring layer');
+      const wv = wave(s, { vertical: true, y0: 56, y1: 494, x: 450, amp: 9, speed: 0.4, fx: [438, 444] });
+      const es = []; cols.forEach(x => [90, 184, 278, 372, 466].forEach(y => es.push({ d: eDot(s, 2.6), x, y })));
+      T(s, 712, 330, 'electrons only jiggle in place —', { size: 11, fill: N.mid });
+      T(s, 712, 348, 'the wave carries the bit', { size: 11, fill: C.red, weight: 600 });
+      legend(s, 712, 400, ['si', 'ox', 'cu', 'e']);
+      return t => { wv(t); es.forEach((e, i) => e.d.set(e.x + Math.sin(t * 7 + i) * 1.5, e.y + Math.cos(t * 5 + i * 2) * 3)); };
+    },
+    interposer(s) {
+      const b = bridgeSection(s, 0);
+      const wv = wave(s, { x0: 174, x1: 726, y: 218, amp: 7, speed: 0.35, field: [209, 227] });
+      lead(s, 300, 204, 300, 186, 'signal wire');
+      lead(s, 600, 231, 640, 352, 'ground (return path)');
+      lead(s, 450, 222, 454, 186, 'dielectric: the wave travels here');
+      lead(s, 168, 160, 260, 160, 'micro-bump');
+      const es = []; for (let i = 0; i < 8; i++) es.push({ d: eDot(s, 2.4), x: 200 + i * 66 });
+      // the wide road, seen from above
+      T(s, 40, 372, 'SEEN FROM ABOVE: MANY LANES SIDE BY SIDE', { size: 10, weight: 700, fill: N.soft });
+      R(s, 150, 382, 600, 104, '#fff', { stroke: N.line, rx: 4 });
+      const pk = [];
+      for (let i = 0; i < 10; i++) { const y = 392 + i * 9.5; M.cu(s, 160, y - 2, 580, 4); pk.push(el('circle', { r: 3, fill: C.red }, s)); }
+      T(s, 760, 428, 'drawn: 10', { size: 10.5, fill: N.soft }); T(s, 760, 444, 'real: 1,024', { size: 10.5, fill: C.red, weight: 600 }); T(s, 760, 458, 'per HBM3E stack', { size: 10, fill: N.soft });
+      T(s, 450, 520, `wave in SiO₂ (εr ≈ ${EPS_SIO2}): v ≈ ${V_FRAC.toFixed(2)} c   ·   electron drift at 1 MA/cm²: ≈ ${VDRIFT.toFixed(2)} m/s`, { anchor: 'middle', mono: true, size: 11.5, fill: C.red });
+      void b;
+      return t => {
+        wv(t);
+        es.forEach((e, i) => e.d.set(e.x + Math.sin(t * 6 + i) * 1.5, 204));
+        pk.forEach((d, i) => { const u = (t * 0.45 + (i % 4) * 0.03) % 1; d.setAttribute('cx', 160 + u * 580); d.setAttribute('cy', 392 + i * 9.5); });
+      };
+    },
+    beol(s) {
+      el('circle', { cx: 450, cy: 44, r: 0, fill: 'none' }, s);
+      M.bump(s, 450, 50, 20); T(s, 478, 54, 'micro-bump', { size: 10.5, fill: N.mid });
+      M.lowk(s, 60, 68, 780, 384);
+      const layers = 9, ys = [], th = [];
+      for (let k = 0; k < layers; k++) {
+        const y = 82 + k * 40, h = 18 - k * 1.5; ys.push(y); th.push(h);
+        const pitch = 64 - k * 4, w = 32 - k * 2.4;
+        for (let x = 72; x < 830 - w; x += pitch) M.cu(s, x, y, w, h);
+        T(s, 846, y + h, `M${layers - k}`, { size: 10, fill: N.soft });
+      }
+      // transistor layer
+      M.si(s, 60, 452, 780, 84);
+      for (let x = 90; x < 820; x += 70) { M.nplus(s, x - 4, 452, 22, 14); M.gate(s, x + 22, 440, 18, 12); }
+      T(s, 72, 528, 'silicon: transistors', { size: 10.5, fill: N.mid });
+      // the route: down the stack to M2, along M2, through a repeater (in the transistor layer), on to a gate
+      const xs = [450, 450, 430, 430, 410, 410, 390, 390];
+      const pts = [[450, 66]];
+      for (let k = 0; k < 7; k++) { pts.push([xs[k], ys[k] + th[k] / 2]); pts.push([xs[k + 1], ys[k] + th[k] / 2]); }
+      pts.push([390, ys[7] + th[7] / 2], [230, ys[7] + th[7] / 2], [230, 446], [210, 446], [210, ys[7] + th[7] / 2], [130, ys[7] + th[7] / 2], [130, ys[8] + th[8] / 2], [116, 446]);
+      P(s, pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' '), C.red, 2, { opacity: 0.45, 'stroke-linejoin': 'round' });
+      const rep = R(s, 196, 424, 48, 26, '#fff', Object.assign({ stroke: N.ink, rx: 3 }, SH));
+      el('path', { d: 'M208,429 L208,445 L224,437 Z', fill: 'none', stroke: N.ink }, s); el('circle', { cx: 227, cy: 437, r: 2.4, fill: 'none', stroke: N.ink }, s);
+      lead(s, 244, 437, 300, 500, 'repeater (an inverter) refreshes the signal');
+      lead(s, 640, ys[0] + 6, 700, 60, 'thick top metal');
+      lead(s, 700, ys[8] + 4, 720, 418, 'thin bottom metal');
+      const es = eDots(s, 3, 3.4);
+      return t => {
+        es.forEach((e, i) => { const u = (t * 0.14 + i * 0.05) % 1; const [x, y] = along(pts, u); e.set(x, y); });
+        const k = (t * 0.14) % 1; rep.setAttribute('stroke', k > 0.55 && k < 0.75 ? C.red : N.ink);
+      };
+    },
+    gate(s) {
+      M.ox(s, 60, 52, 780, 236); T(s, 72, 112, 'oxide between the wires', { size: 10, fill: N.soft });
+      M.cu(s, 120, 66, 240, 20); M.cu(s, 400, 66, 100, 20); M.cu(s, 540, 66, 240, 20); T(s, 802, 80, 'M1', { size: 10, fill: N.soft });
+      M.si(s, 60, 288, 780, 244);
+      M.nplus(s, 130, 280, 210, 70); M.nplus(s, 560, 280, 210, 70);
+      M.ox(s, 330, 276, 240, 10);
+      el('path', { d: 'M330,276 L312,276 Q318,214 330,200 Z', fill: '#f8f4e8', stroke: '#dccfa9' }, s);
+      el('path', { d: 'M570,276 L588,276 Q582,214 570,200 Z', fill: '#f8f4e8', stroke: '#dccfa9' }, s);
+      const gate = M.gate(s, 330, 196, 240, 80);
+      M.w(s, 216, 86, 28, 196); M.w(s, 436, 86, 28, 110); M.w(s, 656, 86, 28, 196);
+      const ch = R(s, 340, 288, 220, 7, '#4aa3e8', { stroke: 'none', opacity: 0 });
+      lead(s, 520, 236, 600, 160, 'gate (metal)');
+      lead(s, 230, 330, 150, 400, 'source (n+)');
+      lead(s, 670, 330, 750, 400, 'drain (n+)');
+      lead(s, 450, 281, 330, 440, 'gate oxide (a few atoms thick)');
+      const chL = T(s, 450, 318, '', { anchor: 'middle', size: 10.5, fill: '#2f8fd8', weight: 600 });
+      T(s, 830, 522, 'p-type silicon', { anchor: 'end', size: 10.5, fill: N.mid });
+      T(s, 70, 548, 'A planar transistor, drawn for clarity; modern chips use FinFET or gate-all-around shapes.', { size: 10, fill: N.soft });
+      const wv = wave(s, { vertical: true, y0: 86, y1: 196, x: 450, amp: 7, speed: 0.6, fx: [430, 434] });
+      const es = eDots(s, 14, 3);
+      legend(s, 690, 420, ['si', 'nplus', 'ox', 'w', 'gate', 'e']);
+      return t => {
+        const k = (t % 6) / 6, on = k > 0.35;
+        if (k < 0.4) wv(t);
+        gate.setAttribute('fill', on ? 'url(#mPolyOn)' : 'url(#mPoly)'); gate.setAttribute('stroke', on ? C.red : N.ink);
+        ch.setAttribute('opacity', on ? 0.85 : 0); chL.textContent = on ? 'channel: electrons flow source → drain' : '';
+        es.forEach((e, i) => {
+          if (on) { const u = (t * 0.22 + i / es.length) % 1; const x = 170 + u * 560; const y = x < 340 || x > 560 ? 304 + (i % 3) * 12 : 291; e.set(x, y); }
+          else e.set((i % 2 ? 150 : 580) + (i * 29) % 170, 298 + (i * 11) % 40);
+        });
+      };
+    },
+    return(s) {
+      bridgeSection(s, 60);
+      R(s, 40, 40, 190, 72, N.mem, Object.assign({ stroke: N.ink }, SH));
+      for (let k = 1; k < 6; k++) L(s, 40, 40 + k * 12, 230, 40 + k * 12, N.steel, 0.7);
+      T(s, 240, 52, 'HBM stack: DRAM dies above the base die', { size: 10.5, weight: 600 });
+      M.cuV(s, 120, 40, 12, 80);
+      const pts = [[732, 180], [732, 220], [726, 264], [174, 264], [168, 220], [126, 160], [126, 44]];
+      P(s, pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' '), C.red, 2, { opacity: 0.4 });
+      lead(s, 126, 90, 260, 84, 'TSV, up into the stack');
+      T(s, 450, 448, 'Same road, reverse direction: up the BEOL, across the bridge, up a TSV.', { anchor: 'middle', size: 12, fill: N.mid });
+      const pk = packets(s, 6, C.red, 4.5);
+      const wv = wave(s, { x0: 174, x1: 726, y: 278, amp: 7, speed: -0.35, field: [269, 287] });
+      return t => { runPackets(pk, pts, t, 0.18, 0.3); wv(t); };
+    },
+    write(s) {
+      const c = dramCell(s);
+      R(s, 190, 58, 160, 34, '#fff', Object.assign({ stroke: N.ink, rx: 4 }, SH)); T(s, 270, 80, 'write driver: VDD', { anchor: 'middle', size: 11, weight: 600 });
+      L(s, 270, 92, 270, 112, C.red, 2);
+      const es = eDots(s, 5);
+      const back = c.path.slice().reverse();
+      const done = T(s, 640, 300, '', { size: 14, fill: C.red, weight: 700 });
+      return t => {
+        const k = (t % 7) / 7, open = k > 0.15 && k < 0.75;
+        c.gate.setAttribute('fill', open ? 'url(#mPolyOn)' : 'url(#mPoly)'); c.gate.setAttribute('stroke', open ? C.red : N.ink);
+        c.ch.setAttribute('opacity', open ? 0.85 : 0);
+        const u = clamp((k - 0.18) / 0.5, 0, 1);
+        es.forEach((e, i) => { const v = clamp(u * 1.25 - i * 0.06, 0, 1); if (open && v > 0 && v < 1) { const [x, y] = along(back, v); e.set(x, y); } else e.hide(); });
+        c.charges.forEach((ch, i) => ch.setAttribute('opacity', i < 4 + Math.round(u * 4) ? 1 : 0.15));
+        done.textContent = k > 0.78 ? 'stored: 1' : '';
+      };
+    }
+  };
+  CH.forEach(c => { if (DRAW2[c.id]) c.draw = DRAW2[c.id]; });
+  window.__eDot = eDot;
+
   /* ---------------- adventure: where are we? ---------------- */
   // section group: original package coords → context band
   const SX = 0.9, STX = 456 - 220 * 0.9, STY = 40 - 300 * 0.9;     // section at right
@@ -621,6 +913,7 @@
         }) || null;
       } else if (st.kind === 'adventure') {
         svg.setAttribute('viewBox', '0 0 900 920');
+        matDefs(svg);
         const c = CH[st.sub];
         const where = context(svg, st.sub);
         const det = el('g', { transform: 'translate(0,350)' }, svg);
@@ -690,7 +983,7 @@
         <p class="s2-text">${esc(cur.text)}</p>
         ${cur.num ? `<p class="s2-num">${esc(cur.num)}</p>` : ''}
         ${ext && ext.note ? `<p class="s2-note">${esc(ext.note)}</p>` : ''}
-        ${st.kind === 'adventure' ? '<p class="s2-note">No single electron makes the whole trip: each one moves a tiny distance and nudges the next, while the bit itself travels as a wave in the dielectric. The numbered electrons are different ones along the way.</p>' : ''}`;
+        ${st.kind === 'adventure' ? '<p class="s2-note">Each glowing dot is an electron. No single electron makes the whole trip: each one moves a tiny distance and nudges the next, while the bit itself travels as a wave in the dielectric. Materials are drawn with the usual cross-section conventions (hatched silicon, oxide, copper).</p>' : ''}`;
       box.querySelector('.s2-play').addEventListener('click', () => { st.playing = !st.playing; st.t0 = performance.now(); renderInfo(); });
     }
     box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => setSub(+b.dataset.i)));
