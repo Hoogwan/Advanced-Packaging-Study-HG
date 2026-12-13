@@ -22,7 +22,7 @@
   }
   const pl = (s, col, w, dash) => el('polyline', { fill: 'none', stroke: col, 'stroke-width': w || 2, 'stroke-dasharray': dash || 'none', 'stroke-linejoin': 'round' }, s);
   const pts = (n, fx, fy) => { const a = []; for (let i = 0; i <= n; i++) { const u = i / n; a.push(`${fx(u).toFixed(1)},${fy(u).toFixed(1)}`); } return a.join(' '); };
-  const rect = (s, x, y, w, h, o) => el('rect', Object.assign({ x, y, width: w, height: h, rx: 4, fill: '#fff', stroke: K.ink, 'stroke-width': 1.4 }, o || {}), s);
+  const rect = (s, x, y, w, h, o) => el('rect', Object.assign({ x, y, width: w, height: h, rx: 3, fill: '#fff', stroke: K.ink, 'stroke-width': 1.2 }, o || {}), s);
   const line = (s, x1, y1, x2, y2, col, w) => el('line', { x1, y1, x2, y2, stroke: col || K.ink, 'stroke-width': w || 1.5 }, s);
   // MOSFET switch symbol as a small box that lights up
   function sw(s, x, y, label) {
@@ -30,7 +30,7 @@
     if (label) tx(s, x + 22, y + 4, label, { size: 10.5, fill: K.soft });
     return r;
   }
-  const on = (r, v) => { r.setAttribute('fill', v ? '#fde6e7' : '#fff'); r.setAttribute('stroke', v ? K.red : K.ink); };
+  const on = (r, v) => { r.setAttribute('fill', v ? '#fdecec' : '#fff'); r.setAttribute('stroke', v ? K.red : K.ink); };
   function chain(s, names, y, notes) {
     const n = names.length, w = Math.min(112, (700 - (n - 1) * 14) / n);
     return names.map((nm, i) => {

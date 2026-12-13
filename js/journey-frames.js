@@ -104,8 +104,8 @@
     return { x: x + 14, y: y + 14, w: w - 28, h: h - 28 };
   }
   function building(p, x, y, w, h, label) {
-    rect(p, x, y, w, h, { rx: 2, fill: '#fff' });
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) rect(p, x + 10 + j * (w - 20) / 4, y + 16 + i * 22, (w - 20) / 4 - 6, 12, { rx: 1, fill: K.slate, stroke: 'none' });
+    rect(p, x, y, w, h, Object.assign({ rx: 2, fill: PAPER }, SHD));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) rect(p, x + 10 + j * (w - 20) / 4, y + 16 + i * 22, (w - 20) / 4 - 6, 12, { rx: 1, fill: MEM, stroke: STEEL, 'stroke-width': 0.7 });
     tx(p, x + w / 2, y + h + 16, label, { anchor: 'middle', size: 12, weight: 600 });
   }
   function mac(p, x, y, labels) {
@@ -123,13 +123,25 @@
     return { ta, tb, tp, to };
   }
 
+  (function () {
+    if (document.getElementById('jsh-defs')) return;
+    const NSs = 'http://www.w3.org/2000/svg';
+    const h = document.createElementNS(NSs, 'svg'); h.setAttribute('id', 'jsh-defs'); h.setAttribute('width', 0); h.setAttribute('height', 0); h.style.position = 'absolute';
+    h.innerHTML = '<defs><filter id="jsh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#16191d" flood-opacity="0.12"/></filter></defs>';
+    (document.body || document.documentElement).appendChild(h);
+  })();
+  const SHD = { filter: 'url(#jsh)' };
+  const MEM = '#dfe3e7', MEM2 = '#e9ecef', PANEL = '#f3f4f6', STEEL = '#8d96a0', PAPER = '#fbfaf7';
+  function ftitle(s, title) { tx(s, 380, 30, title, { anchor: 'middle', serif: true, weight: 700, size: 16 }); }
+  function kick(s, x, y, t) { tx(s, x, y, t.toUpperCase(), { size: 9.5, weight: 700, fill: K.soft }); }
+
   /* ===================================================================== AI ===== */
   const TOKENS = ['What', ' is', ' HB', 'M', '?'];
   const ANSWER = ['HBM', ' is', ' DRAM', ' stacked', ' in', ' layers', ' right', ' next', ' to', ' the', ' processor,', ' so', ' data', ' travels', ' over', ' short,', ' very', ' wide', ' connections.'];
   const VOCAB = [['HBM', 2.1], ['High', 1.3], ['It', 0.9], ['The', 0.6], ['DRAM', -0.4]];
 
   function aiPrompt(s) {
-    const L = laptop(s, 220, 40, 320);
+    const L = laptop(s, 220, 44, 320);
     const typed = tx(s, L.x + 12, L.y + 40, '', { size: 16 });
     tx(s, L.x + 12, L.y + 18, 'You', { size: 11, fill: K.soft, weight: 600 });
     const caret = el('rect', { width: 2, height: 18, fill: K.red }, s);
@@ -146,8 +158,9 @@
   }
 
   function aiNetwork(s, S, back) {
+    ftitle(s, back ? 'The answer travels back' : 'Packets over the internet');
     laptop(s, 30, 150, 140);
-    rect(s, 230, 190, 70, 40); tx(s, 265, 215, 'router', { anchor: 'middle', size: 12 });
+    rect(s, 230, 190, 70, 40, SHD); tx(s, 265, 215, 'router', { anchor: 'middle', size: 12 });
     building(s, 590, 140, 140, 110, 'data center');
     line(s, 180, 210, 230, 210, K.mid);
     el('path', { d: 'M300,210 C380,150 460,270 590,200', fill: 'none', stroke: K.blue, 'stroke-width': 3, opacity: 0.35 }, s);
@@ -159,36 +172,102 @@
   }
 
   function aiDatacenter(s) {
-    rect(s, 40, 170, 110, 56); tx(s, 95, 195, 'load', { anchor: 'middle', size: 12, weight: 600 }); tx(s, 95, 211, 'balancer', { anchor: 'middle', size: 12, weight: 600 });
+    ftitle(s, 'Into the data center: hall → rack → compute tray');
+    // 1. hall, top view
+    kick(s, 24, 62, '1 · Hall (top view)');
+    const lb = rect(s, 24, 76, 92, 30, Object.assign({ fill: '#fff' }, SHD)); tx(s, 70, 95, 'load balancer', { anchor: 'middle', size: 10.5, weight: 600 });
+    tx(s, 130, 95, '← from the internet', { size: 10, fill: K.soft });
+    rect(s, 24, 120, 220, 214, { fill: PAPER, stroke: STEEL });
     const racks = [];
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) racks.push(rect(s, 200 + c * 40, 110 + r * 70, 30, 50, { rx: 2, fill: K.slate, stroke: 'none' }));
-    const tgt = racks[8];
-    rect(s, 520, 120, 200, 170, { fill: '#fff' }); tx(s, 620, 112, 'one compute tray', { anchor: 'middle', size: 12, weight: 600 });
-    const gpus = [0, 1, 2, 3].map(i => rect(s, 540 + (i % 2) * 90, 140 + Math.floor(i / 2) * 70, 70, 50, { fill: '#fff' }));
-    gpus.forEach((b, i) => tx(s, +b.getAttribute('x') + 35, +b.getAttribute('y') + 30, 'GPU', { anchor: 'middle', size: 11 }));
-    rect(s, 610, 262, 60, 22); tx(s, 640, 277, 'CPU', { anchor: 'middle', size: 10.5 });
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) racks.push(rect(s, 36 + c * 29, 134 + r * 50, 22, 26, { rx: 1.5, fill: MEM2, stroke: STEEL, 'stroke-width': 0.8 }));
+    for (let r = 0; r < 4; r++) tx(s, 36, 172 + r * 50, '', {});
+    tx(s, 134, 350, 'rows of racks', { anchor: 'middle', size: 10.5, fill: K.soft });
+    const R0 = racks[2 * 7 + 3]; const rx0 = +R0.getAttribute('x'), ry0 = +R0.getAttribute('y');
+    // 2. one rack, front view
+    kick(s, 290, 62, '2 · One rack (front)');
+    const RX = 290, RY = 76, RW = 120;
+    rect(s, RX, RY, RW, 258, Object.assign({ fill: PAPER, stroke: K.ink }, SHD));
+    const plan = ['power', 'c', 'c', 'c', 'c', 's', 's', 's', 'c', 'c', 'c', 'c', 'power'];
+    let y = RY + 8, trayHit = null; const slots = [];
+    plan.forEach((k, i) => {
+      const h = k === 'c' ? 20 : 15;
+      const r = rect(s, RX + 8, y, RW - 16, h, { rx: 1.5, fill: k === 'c' ? '#fff' : k === 's' ? MEM : '#f1ede3', stroke: k === 'power' ? '#9c8f6e' : STEEL, 'stroke-width': 0.8 });
+      if (k === 's') for (let q = 0; q < 6; q++) rect(s, RX + 16 + q * 15, y + 5, 9, 5, { rx: 0.5, fill: STEEL, stroke: 'none' });
+      slots.push({ r, k, y, h });
+      if (k === 'c' && i === 9) trayHit = { r, y, h };
+      y += h + 3;
+    });
+    tx(s, RX + RW + 8, RY + 52, 'compute', { size: 10, fill: K.mid }); tx(s, RX + RW + 8, RY + 64, 'trays', { size: 10, fill: K.mid });
+    tx(s, RX + RW + 8, RY + 134, 'switch', { size: 10, fill: K.mid }); tx(s, RX + RW + 8, RY + 146, 'trays', { size: 10, fill: K.mid });
+    tx(s, RX + RW + 8, RY + 18, 'power', { size: 10, fill: K.mid });
+    // zoom lines: hall rack → rack
+    el('path', { d: `M${rx0 + 22},${ry0} L${RX},${RY} M${rx0 + 22},${ry0 + 26} L${RX},${RY + 258}`, stroke: K.red, 'stroke-width': 0.8, 'stroke-dasharray': '3 3', fill: 'none', opacity: 0.6 }, s);
+    // 3. one compute tray, top view
+    kick(s, 470, 62, '3 · One compute tray (top)');
+    const TX0 = 470, TY0 = 76;
+    rect(s, TX0, TY0, 270, 258, Object.assign({ fill: PAPER, stroke: K.ink }, SHD));
+    const gpus = [], cpus = [];
+    [0, 1].forEach(b => {
+      const bx = TX0 + 10 + b * 128;
+      rect(s, bx, TY0 + 12, 122, 232, { rx: 2, fill: '#f6f4ee', stroke: STEEL });
+      tx(s, bx + 61, TY0 + 28, `board ${b + 1}`, { anchor: 'middle', size: 9.5, fill: K.soft, weight: 700 });
+      [0, 1].forEach(g2 => {
+        const gx = bx + 8 + g2 * 56, gy = TY0 + 40;
+        const gr = rect(s, gx, gy, 50, 64, Object.assign({ rx: 2, fill: '#fff' }, SHD));
+        rect(s, gx + 14, gy + 12, 10, 40, { rx: 1, fill: PANEL, stroke: STEEL, 'stroke-width': 0.6 }); rect(s, gx + 26, gy + 12, 10, 40, { rx: 1, fill: PANEL, stroke: STEEL, 'stroke-width': 0.6 });
+        for (let q = 0; q < 4; q++) { rect(s, gx + 4, gy + 8 + q * 12, 8, 9, { rx: 0.5, fill: MEM, stroke: STEEL, 'stroke-width': 0.5 }); rect(s, gx + 38, gy + 8 + q * 12, 8, 9, { rx: 0.5, fill: MEM, stroke: STEEL, 'stroke-width': 0.5 }); }
+        tx(s, gx + 25, gy + 78, 'GPU', { anchor: 'middle', size: 10, weight: 600 });
+        gpus.push(gr);
+      });
+      const cr = rect(s, bx + 31, TY0 + 140, 60, 46, Object.assign({ rx: 2, fill: '#eef1f3' }, SHD)); tx(s, bx + 61, TY0 + 167, 'CPU', { anchor: 'middle', size: 10, weight: 600 });
+      cpus.push(cr);
+      tx(s, bx + 61, TY0 + 220, '1 Grace + 2 Blackwell', { anchor: 'middle', size: 9.5, fill: K.soft });
+    });
+    el('path', { d: `M${RX + RW - 8},${trayHit.y} L${TX0},${TY0} M${RX + RW - 8},${trayHit.y + trayHit.h} L${TX0},${TY0 + 258}`, stroke: K.red, 'stroke-width': 0.8, 'stroke-dasharray': '3 3', fill: 'none', opacity: 0.6 }, s);
+    const cap = tx(s, 380, 380, '', { anchor: 'middle', size: 12.5, fill: K.mid });
     const p = dot(s, 6, K.red);
-    const path = [[150, 198], [205 + 2 * 40 + 15, 198], [295, 160], [520, 200], [640, 273], [575, 165]];
-    const seg = u => { const n = path.length - 1, q = Math.min(n - 1e-6, u * n), j = Math.floor(q), f = q - j; return [path[j][0] + (path[j + 1][0] - path[j][0]) * f, path[j][1] + (path[j + 1][1] - path[j][1]) * f]; };
-    tx(s, 380, 360, 'the request lands on a server; its CPU hands the tokens to a GPU', { anchor: 'middle', size: 13, fill: K.mid });
-    return t => { const u = (t * 0.22) % 1; const [x, y] = seg(u); at(p, x, y); tgt.setAttribute('fill', u > 0.2 ? K.red : K.slate); on(gpus[0], u > 0.85); };
+    const path = [[124, 91], [70, 106], [70, 116], [rx0 + 11, ry0 + 13], [RX + RW / 2, trayHit.y + trayHit.h / 2], [TX0 + 10 + 61, TY0 + 163], [TX0 + 10 + 8 + 25, TY0 + 72]];
+    const steps = ['a request arrives from the internet', 'the load balancer picks a server', 'in one rack…', '…one compute tray', 'its CPU takes the tokens', 'and hands them to a GPU, where the weights wait in HBM'];
+    const seg = u => { const n = path.length - 1, q = Math.min(n - 1e-6, u * n), j = Math.floor(q), f = q - j; return [path[j][0] + (path[j + 1][0] - path[j][0]) * f, path[j][1] + (path[j + 1][1] - path[j][1]) * f, j]; };
+    return t => {
+      const u = (t * 0.16) % 1; const [x, y, j] = seg(u); at(p, x, y);
+      on(lb, j <= 1); on(R0, j >= 2); on(trayHit.r, j >= 3); on(cpus[0], j === 4); on(gpus[0], j >= 5);
+      cap.textContent = steps[Math.min(steps.length - 1, j)];
+    };
   }
 
   function aiEmbed(s) {
-    tx(s, 60, 50, 'embedding table (in HBM)', { size: 12, weight: 600 });
+    ftitle(s, 'Tokens become vectors; every layer is matrix multiplies');
+    kick(s, 24, 62, 'tokens');
+    const chips = TOKENS.map((tk, i) => { const r = rect(s, 24, 74 + i * 44, 84, 30, { rx: 15 }); tx(s, 66, 94 + i * 44, JSON.stringify(tk), { anchor: 'middle', mono: true, size: 11.5 }); return r; });
+    kick(s, 150, 62, 'embedding table (in HBM)');
     const rows = [];
-    for (let i = 0; i < 9; i++) rows.push(rect(s, 60, 60 + i * 30, 200, 24, { rx: 1, fill: '#fff' }));
+    for (let i = 0; i < 9; i++) rows.push(rect(s, 150, 74 + i * 26, 190, 20, { rx: 1.5, fill: i % 2 ? '#fff' : PAPER, stroke: STEEL, 'stroke-width': 0.8 }));
     const hit = [1, 3, 4, 6, 7];
-    tx(s, 160, 345, 'one row of numbers per token', { anchor: 'middle', size: 11.5, fill: K.soft });
+    const link = el('path', { d: '', stroke: K.red, 'stroke-width': 1.2, fill: 'none', 'stroke-dasharray': '3 3' }, s);
+    kick(s, 150, 330, 'one row per token: a vector');
+    const vec = tx(s, 150, 350, '', { mono: true, size: 12, fill: K.red });
+    tx(s, 150, 368, '(illustrative values; real vectors have thousands of numbers)', { size: 10, fill: K.soft });
+    // layer stack
+    kick(s, 420, 62, 'transformer layers');
     const layers = [];
-    for (let i = 0; i < 6; i++) { layers.push(rect(s, 420, 300 - i * 44, 220, 34)); tx(s, 530, 322 - i * 44, i === 5 ? 'layer N' : i === 4 ? '⋮' : `layer ${i + 1}`, { anchor: 'middle', size: 12 }); }
-    arrow(s, 268, 200, 410, 300, K.mid, 1.4);
-    tx(s, 650, 200, 'attention', { size: 12, fill: K.mid }); tx(s, 650, 218, '+ feed-forward', { size: 12, fill: K.mid }); tx(s, 650, 236, '= matrix multiplies', { size: 12, fill: K.red });
+    for (let i = 0; i < 5; i++) {
+      const y = 280 - i * 50;
+      const a1 = rect(s, 420, y, 150, 38, Object.assign({}, i === 0 ? SHD : {})); tx(s, 495, y + 24, 'attention', { anchor: 'middle', size: 11.5, weight: 600 });
+      const a2 = rect(s, 578, y, 150, 38); tx(s, 653, y + 24, 'feed-forward', { anchor: 'middle', size: 11.5, weight: 600 });
+      tx(s, 412, y + 24, i === 4 ? 'N' : String(i + 1), { anchor: 'end', size: 10.5, fill: K.soft });
+      layers.push([a1, a2]);
+    }
+    tx(s, 574, 344, 'both are mostly: numbers × weights, then summed', { anchor: 'middle', size: 11.5, fill: K.red });
+    arrow(s, 346, 180, 414, 290, K.mid, 1.2);
+    const VALS = ['0.12  −0.40  0.83  0.05  …', '−0.31  0.27  0.09  −0.66  …', '0.48  0.11  −0.22  0.70  …', '0.03  −0.58  0.36  0.14  …', '−0.19  0.64  0.01  −0.37  …'];
     return t => {
-      const k = Math.floor(t / 0.5) % hit.length;
-      rows.forEach((r, i) => on(r, i === hit[k]));
-      const L = Math.floor(t / 0.45) % 6;
-      layers.forEach((r, i) => on(r, i === L));
+      const k = Math.floor(t / 0.8) % TOKENS.length;
+      chips.forEach((c, i) => on(c, i === k)); rows.forEach((r, i) => on(r, i === hit[k]));
+      link.setAttribute('d', `M108,${89 + k * 44} C130,${89 + k * 44} 130,${84 + hit[k] * 26} 150,${84 + hit[k] * 26}`);
+      vec.textContent = `[ ${VALS[k]} ]`;
+      const L = Math.floor(t / 0.45) % 10;
+      layers.forEach((pr, i) => pr.forEach((r, j) => on(r, Math.floor(L / 2) === i && L % 2 === j)));
     };
   }
 
@@ -280,14 +359,15 @@
   }
 
   function aiWriteBack(s) {
-    el('rect', { x: 40, y: 330, width: 680, height: 34, fill: K.si, stroke: K.mid }, s);
+    ftitle(s, 'The result goes back to HBM');
+    el('rect', { x: 40, y: 330, width: 680, height: 34, fill: '#f7f3ea', stroke: '#cdbf9b' }, s);
     tx(s, 380, 352, 'interposer / bridge', { anchor: 'middle', size: 12 });
-    el('rect', { x: 80, y: 120, width: 220, height: 190, fill: '#6c7988', stroke: K.ink }, s);
+    el('rect', { x: 80, y: 120, width: 220, height: 190, fill: MEM, stroke: K.ink, filter: 'url(#jsh)' }, s); for (let q = 1; q < 8; q++) el('line', { x1: 80, y1: 120 + q * 23.75, x2: 300, y2: 120 + q * 23.75, stroke: STEEL, 'stroke-width': 0.7 }, s);
     tx(s, 190, 110, 'HBM stack', { anchor: 'middle', size: 13, weight: 600 });
-    el('rect', { x: 440, y: 200, width: 260, height: 110, fill: K.slate, stroke: K.ink }, s);
+    el('rect', { x: 440, y: 200, width: 260, height: 110, fill: PANEL, stroke: K.ink, filter: 'url(#jsh)' }, s);
     tx(s, 570, 190, 'compute die', { anchor: 'middle', size: 13, weight: 600 });
     const cell = el('rect', { x: 170, y: 150, width: 40, height: 26, fill: '#fff', stroke: K.ink }, s);
-    tx(s, 190, 196, 'a DRAM cell', { anchor: 'middle', size: 11, fill: '#fff' });
+    tx(s, 190, 196, 'a DRAM cell', { anchor: 'middle', size: 11, fill: K.ink });
     const pts = [[570, 310], [570, 347], [190, 347], [190, 176]];
     const pk = []; for (let i = 0; i < 8; i++) pk.push(dot(s, 4.5, K.red));
     const seg = u => { const n = pts.length - 1, q = Math.min(n - 1e-6, u * n), j = Math.floor(q), f = q - j; return [pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f]; };
@@ -296,16 +376,17 @@
   }
 
   function aiNext(s) {
+    ftitle(s, 'Scores → probabilities → the next token');
     const layers = [];
     for (let i = 0; i < 5; i++) layers.push(rect(s, 50, 300 - i * 50, 170, 38));
-    tx(s, 135, 76, 'last layer', { anchor: 'middle', size: 12, weight: 600 });
+    tx(s, 135, 84, 'last layers', { anchor: 'middle', size: 12, weight: 600 });
     arrow(s, 225, 120, 300, 160, K.mid, 1.4);
     const logits = VOCAB.map(v => v[1]), mx = Math.max(...logits), ex = logits.map(v => Math.exp(v - mx)), sm = ex.reduce((a, b) => a + b, 0), pr = ex.map(v => v / sm);
-    tx(s, 320, 60, 'score for each possible next token → softmax → probability', { size: 12.5, fill: K.mid });
+    tx(s, 320, 72, 'score for each possible next token → softmax → probability', { size: 12.5, fill: K.mid });
     const bars = VOCAB.map(([w], i) => {
       tx(s, 400, 110 + i * 46, `"${w}"`, { anchor: 'end', mono: true, size: 13 });
       tx(s, 412, 110 + i * 46, VOCAB[i][1].toFixed(1), { mono: true, size: 12, fill: K.soft });
-      const r = el('rect', { x: 450, y: 95 + i * 46, width: 0, height: 22, fill: i === 0 ? K.red : K.si }, s);
+      const r = el('rect', { x: 450, y: 95 + i * 46, width: 0, height: 22, fill: i === 0 ? K.red : MEM }, s);
       const l = tx(s, 456, 111 + i * 46, '', { mono: true, size: 12 });
       return { r, l, p: pr[i] };
     });
@@ -319,7 +400,7 @@
   }
 
   function aiStream(s) {
-    const L = laptop(s, 180, 30, 400);
+    const L = laptop(s, 180, 44, 400);
     tx(s, L.x + 12, L.y + 18, 'You: ' + TOKENS.join(''), { size: 12, fill: K.soft });
     tx(s, L.x + 12, L.y + 44, 'Answer (example):', { size: 11, fill: K.soft, weight: 600 });
     const lines = [tx(s, L.x + 12, L.y + 68, '', { size: 15 }), tx(s, L.x + 12, L.y + 90, '', { size: 15 }), tx(s, L.x + 12, L.y + 112, '', { size: 15 })];

@@ -353,31 +353,31 @@
   /* ---------------- Step 3 scene: HBM cross-section ---------------- */
   function hbmScene(s, phase) {
     // interposer + substrate
-    el('rect', { x: 40, y: 330, width: 680, height: 34, fill: K.si, stroke: K.mid }, s);
-    el('rect', { x: 30, y: 364, width: 700, height: 26, fill: '#5d7363' }, s);
+    el('rect', { x: 40, y: 330, width: 680, height: 34, fill: '#f7f3ea', stroke: '#cdbf9b' }, s);
+    el('rect', { x: 30, y: 364, width: 700, height: 26, fill: '#efece4', stroke: '#b3a98c' }, s);
     tx(s, 600, 352, 'silicon interposer', { anchor: 'middle', size: 12, fill: K.ink });
     // HBM stack
     const hx = 80, hw = 220;
-    el('rect', { x: hx, y: 286, width: hw, height: 28, fill: '#7d8794', stroke: K.ink }, s);
+    el('rect', { x: hx, y: 286, width: hw, height: 28, fill: '#cfd5db', stroke: K.ink }, s);
     tx(s, hx + hw + 8, 304, 'base (logic) die', { size: 11, fill: K.mid });
     const dies = [];
     for (let k = 0; k < 8; k++) {
       const y = 254 - k * 28;
-      dies.push(el('rect', { x: hx, y, width: hw, height: 24, fill: k % 2 ? '#5e6b7a' : '#6c7988', stroke: K.ink, 'stroke-width': 0.6 }, s));
+      dies.push(el('rect', { x: hx, y, width: hw, height: 24, fill: k % 2 ? '#dfe3e7' : '#e9ecef', stroke: '#8d96a0', 'stroke-width': 0.7 }, s));
     }
     tx(s, hx + hw / 2, 48, 'HBM stack — 8 DRAM dies', { anchor: 'middle', size: 13, weight: 600 });
     const tsvX = [110, 140, 170, 200, 230, 260];
     tsvX.forEach(x => el('line', { x1: x, y1: 60, x2: x, y2: 314, stroke: K.copper, 'stroke-width': 3 }, s));
     // microbumps
-    for (let x = hx + 10; x < hx + hw; x += 22) el('circle', { cx: x, cy: 322, r: 5, fill: '#b9bcc0', stroke: K.mid }, s);
+    for (let x = hx + 10; x < hx + hw; x += 22) el('circle', { cx: x, cy: 322, r: 5, fill: '#e6e9ec', stroke: '#8d96a0' }, s);
     // GPU
-    el('rect', { x: 430, y: 200, width: 260, height: 114, fill: K.slate, stroke: K.ink }, s);
+    el('rect', { x: 430, y: 200, width: 260, height: 114, fill: '#f3f4f6', stroke: K.ink }, s);
     tx(s, 560, 190, 'compute die', { anchor: 'middle', size: 13, weight: 600 });
-    el('rect', { x: 436, y: 270, width: 40, height: 40, fill: K.gold }, s);
-    tx(s, 456, 264, 'PHY', { anchor: 'middle', size: 10, fill: '#fff' });
-    const tc = el('rect', { x: 560, y: 216, width: 110, height: 36, rx: 3, fill: K.teal }, s);
-    tx(s, 615, 239, 'tensor cores', { anchor: 'middle', size: 11, fill: '#fff' });
-    for (let x = 440; x < 690; x += 22) el('circle', { cx: x, cy: 322, r: 5, fill: '#b9bcc0', stroke: K.mid }, s);
+    el('rect', { x: 436, y: 270, width: 40, height: 40, fill: '#f1ede3', stroke: '#9c8f6e' }, s);
+    tx(s, 456, 264, 'PHY', { anchor: 'middle', size: 10, fill: K.ink, weight: 600 });
+    const tc = el('rect', { x: 560, y: 216, width: 110, height: 36, rx: 3, fill: '#fff', stroke: K.ink }, s);
+    tx(s, 615, 239, 'tensor cores', { anchor: 'middle', size: 11, fill: K.ink, weight: 600 });
+    for (let x = 440; x < 690; x += 22) el('circle', { cx: x, cy: 322, r: 5, fill: '#e6e9ec', stroke: '#8d96a0' }, s);
     // interposer wires
     const wiresY = [336, 342, 348, 354, 360];
     wiresY.forEach(y => el('path', { d: `M270,326 V${y} H446 V326`, fill: 'none', stroke: K.copper, 'stroke-width': 1.3 }, s));
@@ -389,7 +389,7 @@
     // highlight the die being read
     if (phase >= 0) dies[5].setAttribute('stroke', K.red), dies[5].setAttribute('stroke-width', 2.2);
     return t => {
-      if (phase === 0) { dies[5].setAttribute('fill', Math.sin(t * 4) > 0 ? '#8a5560' : '#5e6b7a'); return; }
+      if (phase === 0) { dies[5].setAttribute('fill', Math.sin(t * 4) > 0 ? '#fbd5d5' : '#dfe3e7'); return; }
       dots.forEach((d, i) => {
         const u = (t * 0.45 + i / N) % 1;
         const x0 = tsvX[i % tsvX.length];
@@ -487,16 +487,16 @@
 
   /* ---------------- Step 5 scenes ---------------- */
   function fetScene(s, on) {
-    el('rect', { x: 80, y: 200, width: 600, height: 170, fill: '#e9e4d6' }, s);
+    el('rect', { x: 80, y: 200, width: 600, height: 170, fill: '#f1f2f4', stroke: '#8d96a0' }, s);
     tx(s, 660, 360, 'p-type silicon', { anchor: 'end', size: 12, fill: K.mid });
-    el('rect', { x: 110, y: 200, width: 160, height: 60, rx: 14, fill: '#c9d9e4', stroke: K.blue }, s);
-    el('rect', { x: 490, y: 200, width: 160, height: 60, rx: 14, fill: '#c9d9e4', stroke: K.blue }, s);
+    el('rect', { x: 110, y: 200, width: 160, height: 60, rx: 14, fill: '#e3edf5', stroke: K.blue }, s);
+    el('rect', { x: 490, y: 200, width: 160, height: 60, rx: 14, fill: '#e3edf5', stroke: K.blue }, s);
     tx(s, 190, 285, 'source (n+)', { anchor: 'middle', size: 12, fill: K.mid });
     tx(s, 570, 285, 'drain (n+)', { anchor: 'middle', size: 12, fill: K.mid });
     el('rect', { x: 250, y: 190, width: 260, height: 10, fill: '#f6f5f0', stroke: K.soft }, s);
     tx(s, 518, 198, 'oxide', { size: 10.5, fill: K.soft });
-    el('rect', { x: 250, y: 140, width: 260, height: 50, fill: on ? '#4a2c31' : K.slate }, s);
-    tx(s, 380, 170, 'gate', { anchor: 'middle', size: 13, fill: '#fff', weight: 600 });
+    el('rect', { x: 250, y: 140, width: 260, height: 50, fill: on ? '#fbd5d5' : '#e9ecef', stroke: on ? K.red : K.ink }, s);
+    tx(s, 380, 170, 'gate', { anchor: 'middle', size: 13, fill: K.ink, weight: 600 });
     // terminals
     [[190, 'S', '0 V'], [380, 'G', on ? '+V  (above threshold)' : '0 V'], [570, 'D', '+V']].forEach(([x, n, v]) => {
       el('line', { x1: x, y1: x === 380 ? 140 : 200, x2: x, y2: 90, stroke: K.ink, 'stroke-width': 1.5 }, s);
