@@ -106,6 +106,9 @@ function renderInfoEmpty() {
       const el = pkg.elements.find(e => e.id === btn.dataset.eid);
       if (el) selectElement(el);
     });
+    // pointing at a component in the list shows its label in the 3D view
+    btn.addEventListener('pointerenter', () => window.PkgScene.hoverElement && window.PkgScene.hoverElement(btn.dataset.eid));
+    btn.addEventListener('pointerleave', () => window.PkgScene.hoverElement && window.PkgScene.hoverElement(null));
   });
 }
 
@@ -363,6 +366,13 @@ function escapeAttr(s) { return escapeHtml(s); }
 
 // ============ CONTROLS BINDING ============
 function bindControls() {
+  const lt = document.getElementById('labels-toggle');
+  if (lt) lt.addEventListener('click', () => {
+    const on = lt.getAttribute('aria-pressed') !== 'true';
+    lt.setAttribute('aria-pressed', on); lt.textContent = on ? 'Labels: all' : 'Labels: on hover';
+    lt.classList.toggle('is-on', on);
+    if (window.PkgScene.setLabelsAll) window.PkgScene.setLabelsAll(on);
+  });
   const explodeSlider = document.getElementById('explode-slider');
   const explodeVal = document.getElementById('explode-value');
   explodeSlider.addEventListener('input', e => {

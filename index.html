@@ -86,9 +86,11 @@
       <div id="hover-tip"></div>
       <div id="label-overlay" class="label-overlay"></div>
 
-      <div class="layer-panel" id="layer-panel"></div>
 
-      <div class="controls">
+      <div class="hint">drag to rotate · scroll to zoom · right-drag to pan</div>
+    </section>
+
+      <div class="controls viewer-bar">
         <div class="control-card">
           <div class="control-label">
             <span>Exploded View</span>
@@ -114,12 +116,13 @@
             <button class="preset-btn" data-preset="front">Front</button>
           </div>
         </div>
+        <button class="labels-toggle" id="labels-toggle" aria-pressed="false">Labels: on hover</button>
       </div>
 
-      <div class="hint">drag to rotate · scroll to zoom · right-drag to pan</div>
-    </section>
-
-    <aside class="info-panel empty" id="info-panel"></aside>
+    <div class="explorer-below">
+      <aside class="info-panel empty" id="info-panel"></aside>
+      <div class="layer-panel" id="layer-panel"></div>
+    </div>
   </main>
 </section>
 

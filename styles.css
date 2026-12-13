@@ -2414,3 +2414,39 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
   .sy-card .sy-stage, .sy-card .sy-stage.is-2d, .sy-card .sy-stage.is-2d.is-wide, .sy-card .sy-stage.is-2d.is-adv { height: 420px; }
   .sy-card .sy-info { height: 320px; }
 }
+
+/* =========================================================
+   3D Explorer, roomier: the model takes the full width and fits one screen;
+   controls sit in one bar under it; text and layers go below.
+   ========================================================= */
+#view-explorer.app-view.active { height: calc(100vh - 68px); overflow-y: auto; }
+#view-explorer main { display: block; height: auto; overflow: visible; }
+#view-explorer .viewer { height: calc(100vh - 68px - 44px - 64px); min-height: 420px; border-bottom: 1px solid var(--border); }
+#view-explorer .viewer-title { display: none; }
+#view-explorer .controls.viewer-bar { position: static; max-width: none; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 24px; background: #fbfaf7; border-bottom: 1px solid var(--border); }
+#view-explorer .viewer-bar .control-card { flex: 0 1 260px; padding: 6px 12px; background: #fff; }
+#view-explorer .viewer-bar .control-card:nth-child(3) { flex: 0 1 300px; }
+.labels-toggle { margin-left: auto; font-family: var(--sans); font-size: 12.5px; font-weight: 600; background: #fff; border: 1px solid var(--border-strong); border-radius: 999px; padding: 7px 14px; cursor: pointer; color: var(--ink); }
+.labels-toggle.is-on { background: var(--slate); border-color: var(--slate); color: #fff; }
+#view-explorer .explorer-below { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; align-items: start; }
+#view-explorer .info-panel { border-left: none; overflow: visible; padding: 28px 36px 64px; background: #fff; }
+#view-explorer .layer-panel { position: static; max-height: none; min-width: 0; margin: 28px 24px 40px 0; background: #fff; box-shadow: none; }
+/* labels: only the part you point at or select, unless "Labels: all" */
+.label-overlay:not(.show-all) .pkg-label:not(.active):not(.hovered) { opacity: 0 !important; pointer-events: none !important; }
+.label-overlay:not(.show-all) .label-lines .label-leader:not(.on),
+.label-overlay:not(.show-all) .label-lines .label-anchor-dot:not(.on) { opacity: 0; }
+@media (max-width: 860px) {
+  #view-explorer .viewer { height: 62vh; }
+  #view-explorer .explorer-below { grid-template-columns: 1fr; }
+  #view-explorer .layer-panel { display: none; }
+  .labels-toggle { margin-left: 0; }
+}
+/* one compact line: label, value and control side by side */
+#view-explorer .controls.viewer-bar { height: 60px; padding: 0 24px; flex-wrap: nowrap; overflow-x: auto; }
+#view-explorer .viewer-bar .control-card { display: flex; align-items: center; gap: 12px; padding: 6px 12px; height: 40px; box-sizing: border-box; }
+#view-explorer .viewer-bar .control-card .control-label { margin: 0; gap: 8px; white-space: nowrap; }
+#view-explorer .viewer-bar .control-card input[type=range] { width: 110px; margin: 0; }
+#view-explorer .viewer-bar .presets { margin: 0; display: flex; gap: 4px; }
+#view-explorer .viewer-bar .preset-btn { padding: 4px 10px; }
+#view-explorer .viewer { height: calc(100vh - 68px - 44px - 60px); }
+@media (max-width: 860px) { #view-explorer .controls.viewer-bar { height: auto; padding: 8px 12px; flex-wrap: wrap; } }

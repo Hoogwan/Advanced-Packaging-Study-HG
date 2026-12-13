@@ -714,6 +714,8 @@ function updateHighlight() {
 function setExplode(v) {
   state.explode = v;
   applyExplode();
+  // keep the whole (exploded) structure inside the frame
+  if (camera) { camera.zoom = 1; camera.updateProjectionMatrix(); fitZoom(); }
 }
 
 function applyExplode() {
@@ -1177,10 +1179,17 @@ function updateLabelPositions(snap) {
 
 function updateLabelActiveStates() {
   labelDefs.forEach(d => {
+    const on = d.id === selectedId || d.id === hoveredId;
     d.wrap.classList.toggle('active', d.id === selectedId);
     d.wrap.classList.toggle('hovered', d.id === hoveredId);
+    if (pathEls[d.id]) pathEls[d.id].classList.toggle('on', on);
+    if (dotEls[d.id]) dotEls[d.id].classList.toggle('on', on);
   });
 }
+// highlight a part from outside the canvas (e.g. the component list)
+function hoverElement(id) { hoveredId = id || null; updateHighlight(); }
+// labels: only the pointed-at / selected part (default), or all of them
+function setLabelsAll(on) { if (labelsRoot) labelsRoot.classList.toggle('show-all', !!on); }
 
 function updateLabelVisibility() {
   updateLabelPositions();
@@ -1189,7 +1198,7 @@ function updateLabelVisibility() {
 window.PkgScene = {
   init, loadPackage,
   setExplode, setSection, setLayerVisible, frameCamera,
-  selectElement,
+  selectElement, hoverElement, setLabelsAll,
   resize: onResize,
   getState: ()=>state
 };
