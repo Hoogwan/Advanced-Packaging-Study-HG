@@ -932,6 +932,157 @@
     };
   }
 
+
+  /* ---------- how one multiply happens (linked to the die / SM / tensor core / multiplier / gate levels) ---------- */
+  const CL = () => window.ComputeLevels;
+  function tilesFrame(s) {
+    tx(s, 380, 34, 'One big multiply, cut into tiles', { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    const ox = 90, oy = 70, c = 16;
+    const tiles = [];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const r = rect(s, ox + j * 4 * c, oy + i * 4 * c, 4 * c, 4 * c, { fill: '#fff' });
+      for (let q = 1; q < 4; q++) { line(s, ox + j * 4 * c + q * c, oy + i * 4 * c, ox + j * 4 * c + q * c, oy + (i + 1) * 4 * c, K.faint, 0.8); line(s, ox + j * 4 * c, oy + i * 4 * c + q * c, ox + (j + 1) * 4 * c, oy + i * 4 * c + q * c, K.faint, 0.8); }
+      tiles.push({ r, n: tx(s, ox + j * 4 * c + 2 * c, oy + i * 4 * c + 2 * c + 5, String(i * 4 + j + 1), { anchor: 'middle', size: 13, weight: 700, fill: K.soft }) });
+    }
+    tx(s, ox, oy + 16 * c + 24, 'result matrix, 16 × 16 = 16 tiles of 4 × 4', { size: 12, fill: K.mid });
+    const sms = [];
+    for (let k = 0; k < 16; k++) {
+      const x = 450 + (k % 4) * 66, y = 80 + Math.floor(k / 4) * 62;
+      sms.push({ r: rect(s, x, y, 56, 46, { fill: '#fff' }), x, y });
+      tx(s, x + 28, y + 20, `SM ${k + 1}`, { anchor: 'middle', size: 11, weight: 600 });
+    }
+    const lab = tx(s, 450, 350, '', { size: 12.5, fill: K.red, weight: 600 });
+    tx(s, 450, 372, 'sizes shrunk to fit; V100 has 80 SMs', { size: 11, fill: K.soft });
+    const pk = dot(s, 5, K.red);
+    return t => {
+      const n = Math.min(16, Math.floor(t / 0.35));
+      tiles.forEach((x, k) => { on(x.r, k < n); x.n.setAttribute('fill', k < n ? K.red : K.soft); });
+      sms.forEach((x, k) => on(x.r, k < n));
+      if (n < 16) { const u = (t / 0.35) % 1, i = Math.floor(n / 4), j = n % 4, sm = sms[n]; at(pk, ox + j * 64 + 32 + (sm.x + 28 - ox - j * 64 - 32) * u, oy + i * 64 + 32 + (sm.y + 23 - oy - i * 64 - 32) * u); } else at(pk, -99, -99);
+      lab.textContent = n >= 16 ? 'all 16 tiles are computed at the same time' : `tile ${n + 1} → SM ${n + 1}`;
+    };
+  }
+  function warpFrame(s) {
+    tx(s, 380, 34, '32 threads, one instruction', { anchor: 'middle', serif: true, weight: 700, size: 17 });
+    const th = [];
+    for (let i = 0; i < 32; i++) th.push(el('circle', { cx: 120 + i * 17, cy: 90, r: 6, fill: '#fff', stroke: K.ink, 'stroke-width': 1 }, s));
+    tx(s, 120, 66, 'a warp = 32 threads', { size: 12, fill: K.mid });
+    const ins = rect(s, 250, 150, 260, 44, { fill: '#fff' });
+    tx(s, 380, 177, 'mma   D = A × B + C', { anchor: 'middle', mono: true, size: 14, weight: 700 });
+    tx(s, 522, 177, '← one matrix-multiply instruction', { size: 11.5, fill: K.soft });
+    const tc = [rect(s, 250, 260, 120, 70, { fill: '#fff' }), rect(s, 390, 260, 120, 70, { fill: '#fff' })];
+    tx(s, 310, 300, 'tensor core', { anchor: 'middle', size: 12, weight: 700 }); tx(s, 450, 300, 'tensor core', { anchor: 'middle', size: 12, weight: 700 });
+    tx(s, 380, 360, 'registers hold the pieces of A, B and C right next to the tensor cores', { anchor: 'middle', size: 12, fill: K.mid });
+    arrow(s, 380, 100, 380, 146, K.ink, 1.2); arrow(s, 380, 196, 310, 256, K.ink, 1.2); arrow(s, 380, 196, 450, 256, K.ink, 1.2);
+    return t => {
+      const k = t % 4;
+      th.forEach((c, i) => c.setAttribute('fill', k < 1.2 && i <= k / 1.2 * 32 ? '#fdecec' : '#fff'));
+      on(ins, k > 1.2 && k < 2.4); tc.forEach(r => on(r, k > 2.4));
+    };
+  }
+  function cubeFrame(s) {
+    const T = CL().tensor, pi = 1, pj = 2;
+    tx(s, 380, 34, 'One square of D = a row of A · a column of B + C', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const grid = (x, y, M, lab, hi) => {
+      tx(s, x, y - 8, lab, { size: 12, weight: 700 });
+      const cells = [];
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const r = rect(s, x + j * 26, y + i * 24, 24, 22, { fill: '#fff' });
+        tx(s, x + j * 26 + 12, y + i * 24 + 16, String(M[i][j]), { anchor: 'middle', mono: true, size: 12 });
+        if (hi(i, j)) cells.push(r);
+      }
+      return cells;
+    };
+    const rA = grid(60, 80, T.A, 'A', i => i === pi), cB = grid(200, 80, T.B, 'B', (i, j) => j === pj), cC = grid(340, 80, T.C, 'C', (i, j) => i === pi && j === pj), cD = grid(480, 80, T.D, 'D', (i, j) => i === pi && j === pj);
+    tx(s, 182, 132, '×', { anchor: 'middle', size: 16 }); tx(s, 322, 132, '+', { anchor: 'middle', size: 16 }); tx(s, 462, 132, '=', { anchor: 'middle', size: 16 });
+    const prods = [0, 1, 2, 3].map(k => T.A[pi][k] * T.B[k][pj]);
+    const lines = [0, 1, 2, 3].map(k => tx(s, 120, 230 + k * 24, `${T.A[pi][k]} × ${T.B[k][pj]} = ${prods[k]}`, { mono: true, size: 14 }));
+    const sum = tx(s, 120, 334, `${prods.join(' + ')} + ${T.C[pi][pj]} = ${T.D[pi][pj]}`, { mono: true, size: 15, weight: 700, fill: K.red });
+    tx(s, 420, 250, '4 multiplies + 4 adds for this square;', { size: 12.5, fill: K.mid });
+    tx(s, 420, 272, '16 squares → 64 multiplies,', { size: 12.5, fill: K.mid });
+    tx(s, 420, 294, 'all in the same clock tick.', { size: 12.5, fill: K.mid });
+    return t => {
+      const k = t % 6;
+      rA.forEach(r => on(r, true)); cB.forEach(r => on(r, true)); cC.forEach(r => on(r, k > 3)); cD.forEach(r => on(r, k > 3.6));
+      lines.forEach((l, i) => l.setAttribute('opacity', k > 0.5 + i * 0.6 ? 1 : 0.12));
+      sum.setAttribute('opacity', k > 3.2 ? 1 : 0);
+    };
+  }
+  function longMulFrame(s) {
+    tx(s, 380, 34, 'Long multiplication — in decimal and in binary', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const col = (x, rows, y0) => rows.map((r, i) => tx(s, x, y0 + i * 28, r[0], { anchor: 'end', mono: true, size: 18, weight: r[1] ? 700 : 400, fill: r[1] === 2 ? K.red : K.ink }));
+    tx(s, 150, 74, 'decimal', { size: 12, weight: 700, fill: K.soft });
+    const d = col(230, [['13', 0], ['× 11', 0], ['13', 0], ['130', 0], ['143', 2]], 110);
+    line(s, 160, 146, 236, 146, K.ink, 1); line(s, 160, 202, 236, 202, K.ink, 1);
+    tx(s, 250, 166, '← 13 × 1', { size: 11, fill: K.soft }); tx(s, 250, 194, '← 13 × 10', { size: 11, fill: K.soft });
+    tx(s, 420, 74, 'binary', { size: 12, weight: 700, fill: K.soft });
+    const b = col(520, [['101', 0], ['× 11', 0], ['101', 0], ['1010', 0], ['1111', 2]], 110);
+    line(s, 440, 146, 526, 146, K.ink, 1); line(s, 440, 202, 526, 202, K.ink, 1);
+    tx(s, 540, 166, '← bit 1 is 1: copy', { size: 11, fill: K.soft }); tx(s, 540, 194, '← bit 2 is 1: copy, shift', { size: 11, fill: K.soft });
+    tx(s, 380, 290, '5 × 3 = 15  →  101 × 11 = 1111', { anchor: 'middle', mono: true, size: 14, weight: 700 });
+    tx(s, 380, 318, 'our fractions: 1.01₂ (1.25) × 1.1₂ (1.5) = 1.111₂ (1.875)', { anchor: 'middle', mono: true, size: 13 });
+    tx(s, 380, 342, '0.75 is 1.1₂ × 2⁻¹, so the exponent moves the point: 1.875 × 2⁻¹ = 0.9375', { anchor: 'middle', size: 12.5, fill: K.mid });
+    tx(s, 380, 372, 'In binary each row is just “copy or zero” — an AND gate', { anchor: 'middle', size: 12.5, fill: K.red });
+    return t => { const k = t % 7; [d, b].forEach(c => c.forEach((n, i) => n.setAttribute('opacity', i < 2 || k > 0.8 + (i - 2) * 0.9 ? 1 : 0.1))); };
+  }
+  function fullAdderFrame(s) {
+    tx(s, 380, 34, 'A full adder: three bits in, sum and carry out', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    ['A', 'B', 'carry in', '', 'carry out', 'sum', '', 'A + B + carry in'].forEach((h, i) => { if (h) tx(s, 120 + i * 70, 76, h, { anchor: 'middle', size: 11.5, weight: 700, fill: K.soft }); });
+    const rows = [];
+    for (let v = 0; v < 8; v++) {
+      const a = (v >> 2) & 1, b = (v >> 1) & 1, c = v & 1, tot = a + b + c;
+      const y = 104 + v * 30;
+      const bg = rect(s, 80, y - 20, 560, 28, { fill: '#fff', stroke: 'none' });
+      [a, b, c, null, tot >> 1, tot & 1].forEach((x, i) => { if (x !== null) tx(s, 120 + i * 70, y, String(x), { anchor: 'middle', mono: true, size: 15, weight: 700, fill: x ? K.red : K.soft }); });
+      tx(s, 610, y, `= ${tot}  (${bin(tot, 2)})`, { anchor: 'middle', mono: true, size: 13 });
+      rows.push(bg);
+    }
+    tx(s, 380, 360, 'same as 5 + 5 = 10 in decimal: write 0, carry 1', { anchor: 'middle', size: 12.5, fill: K.mid });
+    return t => { const k = Math.floor(t / 0.9) % 8; rows.forEach((r, i) => r.setAttribute('fill', i === k ? '#fdecec' : '#fff')); };
+  }
+  function and6Frame(s) {
+    const st = CL().mulStats(4);
+    tx(s, 380, 34, 'AND gate = NAND (4 transistors) + inverter (2)', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const g1 = rect(s, 90, 90, 150, 90, { fill: '#fff' }); tx(s, 165, 130, 'AND', { anchor: 'middle', size: 18, weight: 700 }); tx(s, 165, 152, 'one square of the multiplier', { anchor: 'middle', size: 10.5, fill: K.soft });
+    tx(s, 270, 142, '=', { anchor: 'middle', size: 22 });
+    const n = rect(s, 300, 90, 170, 90, { fill: '#fff' }); tx(s, 385, 126, 'NAND', { anchor: 'middle', size: 16, weight: 700 }); tx(s, 385, 150, '2 p-type + 2 n-type', { anchor: 'middle', size: 11.5, fill: K.mid });
+    tx(s, 490, 142, '+', { anchor: 'middle', size: 22 });
+    const iv = rect(s, 510, 90, 150, 90, { fill: '#fff' }); tx(s, 585, 126, 'inverter', { anchor: 'middle', size: 16, weight: 700 }); tx(s, 585, 150, '1 p-type + 1 n-type', { anchor: 'middle', size: 11.5, fill: K.mid });
+    const dots = [];
+    for (let i = 0; i < st.and; i++) for (let k = 0; k < 6; k++) dots.push(el('circle', { cx: 110 + i * 34 + (k % 3) * 9, cy: 250 + Math.floor(k / 3) * 9, r: 3.2, fill: K.faint }, s));
+    tx(s, 110, 230, `a 4-bit multiplier needs ${st.and} AND gates for its rows:`, { size: 12.5, fill: K.mid });
+    const lab = tx(s, 110, 300, '', { mono: true, size: 14, weight: 700, fill: K.red });
+    tx(s, 110, 340, 'Each transistor is a switch: a 1 on its gate turns an n-type on, a 0 turns a p-type on.', { size: 12, fill: K.mid });
+    return t => {
+      const k = t % 6; on(g1, k < 1.5); on(n, k > 1.5); on(iv, k > 2.2);
+      const m = Math.min(dots.length, Math.floor(Math.max(0, k - 2.5) * 40));
+      dots.forEach((d, i) => d.setAttribute('fill', i < m ? K.red : K.faint));
+      lab.textContent = m >= dots.length ? `${st.and} × 6 = ${st.and * 6} transistors` : '';
+    };
+  }
+  function scaleFrame(s) {
+    const V = CL().v100;
+    tx(s, 380, 34, 'From one tensor core to a data center', { anchor: 'middle', serif: true, weight: 700, size: 16 });
+    const f = n => n.toLocaleString('en-US');
+    const rows = [
+      ['one tensor core', V.FMA_TC, `${f(V.FMA_TC)} multiply-adds per clock`],
+      ['× 8 tensor cores per SM', V.FMA_TC * V.TC_SM, `${f(V.FMA_TC * V.TC_SM)} per clock`],
+      ['× 80 SMs per GPU', V.FMA_TC * V.TC_SM * V.SMS, `${f(V.FMA_TC * V.TC_SM * V.SMS)} per clock`],
+      [`× 2 FLOPs × ≈ ${(V.CLOCK / 1e9).toFixed(2)} GHz`, V.TFLOPS * 1e12, `${V.TFLOPS} TFLOPS (one V100)`],
+      ['× 8 GPUs in a server (example)', V.TFLOPS * 1e12 * 8, `${f(V.TFLOPS * 8)} TFLOPS = ${V.TFLOPS * 8 / 1000} PFLOPS`]
+    ];
+    const mx = Math.log10(rows[rows.length - 1][1]);
+    const bars = rows.map((r, i) => {
+      const y = 76 + i * 60;
+      tx(s, 60, y, r[0], { size: 12, fill: K.mid });
+      const b = rect(s, 60, y + 9, 4, 14, { fill: '#fdecec', stroke: K.red });
+      const v = tx(s, 700, y, '', { anchor: 'end', mono: true, size: 12, weight: 700 });
+      return { b, v, w: 640 * Math.log10(r[1]) / mx, txt: r[2] };
+    });
+    tx(s, 60, 384, 'bar length on a log scale; a data center links thousands of GPUs the same way', { size: 11, fill: K.soft });
+    return t => bars.forEach((b, i) => { const u = clamp((t - i * 0.8) / 0.7, 0, 1); b.b.setAttribute('width', Math.max(4, b.w * ease(u))); b.v.textContent = u >= 1 ? b.txt : ''; });
+  }
+
   /* ============================================================ JOURNEYS ===== */
   window.JOURNEYS = {
     ai: {
@@ -941,6 +1092,12 @@
         { id: 'network', sys: { level: 'datacenter' }, short: 'Internet', dir: 'down', level: 'datacenter', where: ['Internet', 'Optical fiber'], title: 'Across the internet', text: 'The tokens leave as packets, hop through routers and cross long distances as pulses of light in optical fiber, to a data center.', draw: (s, S) => aiNetwork(s, S, false) },
         { id: 'server', sys: { level: 'tray' }, short: 'Data center', dir: 'down', level: 'rack', where: ['Data center hall', 'Rack', 'Compute tray', 'GPU'], title: 'Into a rack, onto a GPU', text: 'A load balancer picks a server. Its CPU hands the tokens to the GPUs, where the model’s weights already wait in HBM.', draw: aiDatacenter },
         { id: 'layers', sys: { level: 'package', subs: [0, 1] }, short: 'Model layers', dir: 'down', level: 'package', where: ['GPU package', 'Compute die'], title: 'Tokens become vectors, layers multiply them', text: 'Each token is looked up as a row of numbers, then passes through layer after layer. Every layer is attention plus a feed-forward network — mostly matrix multiplication.', draw: aiEmbed, deep: { title: 'One attention step with real numbers', frames: frames(AI, 0) } },
+        { id: 'tiles', sys: { level: 'die', subs: [2, 3] }, short: 'GPU die', dir: 'down', level: 'die', where: ['GPU package', 'Compute die', 'SMs'], title: 'The multiply is cut into tiles', text: 'One layer’s matrix multiplication is far too big for one unit. It is cut into tiles and each streaming multiprocessor (SM) on the die gets its own — all of them work at once.', draw: tilesFrame },
+        { id: 'warp', sys: { level: 'sm', subs: [2, 3] }, short: 'SM', dir: 'down', level: 'sm', where: ['Compute die', 'SM', 'Processing block'], title: 'One instruction for a whole piece', text: 'Inside an SM, 32 threads (a warp) load a piece of A and B into registers and issue a single matrix-multiply instruction to the tensor cores.', draw: warpFrame },
+        { id: 'cube', sys: { level: 'tensorcore', subs: [1, 2, 3] }, short: 'Tensor core', dir: 'down', level: 'tensorcore', where: ['SM', 'Tensor core'], title: 'D = A × B + C in one clock', text: 'The tensor core takes 4×4 pieces: 64 multiplies at once, then for each square of D, four products and C are added.', draw: cubeFrame },
+        { id: 'multiply', sys: { level: 'multiplier', subs: [0, 1, 2] }, short: 'Multiplier', dir: 'down', level: 'multiplier', where: ['Tensor core', 'One multiplier'], title: 'One multiply: copy, shift, add', text: 'Each of those multiplies is long multiplication in binary. AND gates make the shifted rows, rows of adders add them up.', draw: longMulFrame },
+        { id: 'adder', sys: { level: 'multiplier', subs: [3] }, short: 'Full adder', dir: 'down', level: 'multiplier', where: ['One multiplier', 'Full adder'], title: 'A full adder: 1 + 1 = 10', text: 'Every adder adds three bits — A, B and a carry — and passes its own carry to the left, exactly like carrying in decimal.', draw: fullAdderFrame },
+        { id: 'and6', sys: { level: 'gate', subs: [1, 2, 3] }, short: 'AND gate', dir: 'down', level: 'gate', where: ['One multiplier', 'AND gate', '6 transistors'], title: 'Each AND gate is six transistors', text: 'Gates are made of transistors used as switches. Now ride along with real electrons: follow one weight from memory all the way into these switches.', draw: and6Frame },
         { id: 'cell', sys: { level: 'adventure', subs: [0] }, short: 'DRAM cell', dir: 'down', level: 'adventure', where: ['GPU package', 'HBM stack', 'DRAM die', 'Bank', 'Row of cells'], title: `The weight ${W} sits in 16 DRAM cells`, text: `To multiply, the GPU needs the weights. Follow one of them — ${W}, stored as 16 bits (FP16 ${FW.hex}). Opening the row connects each cell to its bitline; a charged cell is a 1.`, draw: dram16,
           deep: { title: `${W} as bits, and one cell being read`, frames: [
             { title: `${W} as 16 bits`, text: 'Neural-network weights are often stored as 16-bit floating-point numbers (FP16): 1 sign bit, 5 exponent bits, 10 fraction bits.', draw: fp16Frame, where: ['HBM stack', 'DRAM die'] },
@@ -973,6 +1130,7 @@
         { id: 'writeback', sys: { level: 'adventure', subs: [8] }, short: 'Climb back', dir: 'up', level: 'adventure', where: ['Compute die', 'Bridge', 'HBM stack'], title: 'Back up: results travel to HBM', text: 'Results the model needs again — for example the attention keys and values of every token so far — go back up the wiring, across the bridge and up a TSV.', draw: aiWriteBack },
         { id: 'store', sys: { level: 'adventure', subs: [9] }, short: 'Store', dir: 'up', level: 'adventure', where: ['HBM stack', 'DRAM die', 'Row of cells'], title: `The result ${SUM} is written into cells`, text: `The write drivers force each bitline to the result’s bits (FP16 ${fp16(SUM).hex}) and the row opens: cells for a 1 are charged, cells for a 0 are emptied.`, draw: storeFrame },
         { id: 'next', sys: { level: 'package', subs: [5] }, short: 'Next token', dir: 'up', level: 'package', where: ['Compute die', 'Last layer'], title: 'Back up: scores for the next token', text: 'After the last layer, the model gives a score to every token it knows. Softmax turns the scores into probabilities and one token is chosen.', draw: aiNext },
+        { id: 'scale', sys: { level: 'datacenter' }, short: 'Scale up', dir: 'up', level: 'datacenter', where: ['GPU', 'Server', 'Data center'], title: 'Add it all up', text: 'Tiny multiplies, repeated by every tensor core, every SM and every GPU, billions of times a second — that is where the computing power of a data center comes from.', draw: scaleFrame },
         { id: 'answer', sys: { level: 'datacenter' }, short: 'Answer', dir: 'output', level: 'datacenter', where: ['Data center', 'Internet', 'Your device'], title: 'Token by token, back to you', text: 'The chosen token is added to the input and the whole trip through the layers repeats for the next one. Each token is sent back as soon as it is ready, which is why answers appear word by word.', draw: aiStream }
       ]
     },
@@ -1041,7 +1199,14 @@
       compute: `Exponents: ${FX.bits.slice(1, 6)} + ${FW.bits.slice(1, 6)} = ${FX.E + FW.E}, minus the bias 15 = ${FX.E + FW.E - 15}. Fractions: 1.01₂ × 1.1₂ = 1.111₂ (${(1 + FX.m / 1024) * (1 + FW.m / 1024)}), × 2^(${FX.E + FW.E - 15} − 15) = ${W * X}. Plus ${C0} = ${SUM}.`,
       writeback: `Our result on its way: ${SUM} = ${FS.hex}.`,
       store: `${SUM} → ${nib(FS.bits)} = ${FS.hex}: a charged cell for each 1.`,
-      next: 'Softmax: pᵢ = e^zᵢ / Σ e^zⱼ, so all the probabilities add up to 1.'
+      next: 'Softmax: pᵢ = e^zᵢ / Σ e^zⱼ, so all the probabilities add up to 1.',
+      tiles: 'Volta V100: 80 SMs working side by side',
+      warp: 'per SM: 8 tensor cores, 256 KB of registers, 128 KB of L1 / shared memory',
+      cube: 'one tensor core: 64 multiply-adds per clock (4 × 4 × 4)',
+      multiply: '1.01₂ × 1.1₂ = 1.111₂ — the fractions of 1.25 × 0.75',
+      adder: '1 + 1 + 0 = 10₂ → sum 0, carry 1',
+      and6: 'AND = NAND (2 p + 2 n) + inverter (1 p + 1 n) = 6 transistors',
+      scale: '64 × 8 × 80 = 40,960 multiply-adds per clock in one V100'
     };
     window.JOURNEYS.ai.stages.forEach(s => { if (NUM[s.id]) s.num = NUM[s.id]; });
   })();

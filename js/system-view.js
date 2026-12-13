@@ -92,7 +92,7 @@
     root.querySelector('.sy-kicker').textContent = `System Stack · ${app.name}`;
     root.querySelectorAll('.sy-app').forEach(b => { const on = b.dataset.app === APP; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
     root.querySelector('.sy-follow-note').textContent = app.follow || '';
-    root.querySelector('.sy-crumbs').innerHTML = levels.map((l, i) => `<button class="sy-crumb" data-i="${i}"><b>${i + 1}</b><span>${esc(l.name)}</span></button>`).join('');
+    root.querySelector('.sy-crumbs').innerHTML = levels.map((l, i) => `<button class="sy-crumb" data-i="${i}"><b>${i + 1}</b><span>${esc(l.short || l.name)}</span></button>`).join('');
     root.querySelectorAll('.sy-crumb').forEach(b => b.addEventListener('click', () => go(+b.dataset.i)));
     root.querySelector('.sy-sources ol').innerHTML = (app.sources || []).map(s => `<li><a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a></li>`).join('');
     renderInfo();
@@ -202,6 +202,7 @@
     const is2d = L.mode === '2d' && !!window.System2D;
     stage.classList.toggle('is-2d', is2d);
     stage.classList.toggle('is-adv', is2d && L.view2d === 'adventure');
+    stage.classList.toggle('is-wide', is2d && !!L.wide);
     resize();
     loadScene(L.build || L.id);
     if (is2d) {

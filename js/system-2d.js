@@ -591,6 +591,16 @@
           if (f.many) runPackets(many, f.sec, t, 0.5, 0.25); else hide(many);
           glow.setAttribute('opacity', f.compute ? (0.12 + 0.12 * Math.sin(t * 6)).toFixed(2) : 0);
         };
+      } else if (EXT[st.kind]) {
+        const v = EXT[st.kind];
+        if (v.viewBox) svg.setAttribute('viewBox', v.viewBox);
+        st.tick = v.draw(svg, {
+          sub: st.sub, K, C, el, tx, R, L, P, T, label, packets, runPackets, along, mascot, wave, fp16,
+          go: d => st.ctx.go(d),
+          step: i => setSub(i),                                   // user moved to another step
+          pause: () => { if (st.playing) { st.playing = false; renderInfo(); } },
+          refresh: () => renderInfo()
+        }) || null;
       } else if (st.kind === 'adventure') {
         svg.setAttribute('viewBox', '0 0 900 920');
         const c = CH[st.sub];
@@ -617,10 +627,13 @@
     if (!v || !v.classList.contains('active') || document.hidden) return;
     const t = Math.max(0, (now - st.t0) / 1000);
     if (st.tick) st.tick(t);
-    const dur = st.kind === 'package' ? 4.5 : 9;
+    const dur = EXT[st.kind] ? (EXT[st.kind].dur || 7) : st.kind === 'package' ? 4.5 : 9;
     if (st.playing && !st.busy && st.kind !== 'tray' && t > dur) setSub((st.sub + 1) % count(), true);
   }
-  const count = () => st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
+  const count = () => EXT[st.kind] ? EXT[st.kind].steps.length : st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
+  // extra 2D views (die, SM, tensor core, multiplier, gate) registered by js/system-2d-compute.js
+  const EXT = {};
+  function register(kind, view) { EXT[kind] = view; }
 
   function setSub(i, auto, quiet) {
     if (!st) return;
@@ -648,18 +661,21 @@
       box.innerHTML = `<div class="s2-tabs">${['Top view', 'Front view'].map((n, i) => `<button class="s2-tab${i === st.sub ? ' is-on' : ''}" data-i="${i}">${n}</button>`).join('')}</div>
         <p class="s2-note">Arrangement simplified from NVIDIA’s published tray description; exact placement differs.</p>`;
     } else {
-      const list = st.kind === 'package' ? FLOW : CH;
+      const ext = EXT[st.kind];
+      const list = ext ? ext.steps : st.kind === 'package' ? FLOW : CH;
       const cur = list[st.sub];
       box.innerHTML = `
-        <div class="s2-head"><b>${st.kind === 'package' ? 'Data flow' : 'Electron’s adventure'}</b> · ${st.sub + 1} / ${list.length}
+        <div class="s2-head"><b>${ext ? ext.head : st.kind === 'package' ? 'Data flow' : 'Electron’s adventure'}</b> · ${st.sub + 1} / ${list.length}
           <button class="s2-play">${st.playing ? 'Pause' : 'Play'}</button></div>
         <ol class="s2-steps">${list.map((c, i) => `<li><button class="s2-step${i === st.sub ? ' is-on' : ''}${i < st.sub ? ' is-past' : ''}" data-i="${i}">${esc(c.name)}</button></li>`).join('')}</ol>
         <p class="s2-text">${esc(cur.text)}</p>
+        ${cur.num ? `<p class="s2-num">${esc(cur.num)}</p>` : ''}
+        ${ext && ext.note ? `<p class="s2-note">${esc(ext.note)}</p>` : ''}
         ${st.kind === 'adventure' ? '<p class="s2-note">No single electron makes the whole trip: each one moves a tiny distance and nudges the next, while the bit itself travels as a wave in the dielectric. The numbered electrons are different ones along the way.</p>' : ''}`;
       box.querySelector('.s2-play').addEventListener('click', () => { st.playing = !st.playing; st.t0 = performance.now(); renderInfo(); });
     }
     box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => setSub(+b.dataset.i)));
   }
 
-  window.System2D = { mount, unmount, attachInfo, select, setPlaying, current: () => st ? { kind: st.kind, sub: st.sub, playing: st.playing } : null, chapters: () => CH.map(c => c.id), physics: { V_FRAC, VDRIFT, RATIO } };
+  window.System2D = { mount, unmount, attachInfo, select, setPlaying, register, current: () => st ? { kind: st.kind, sub: st.sub, playing: st.playing } : null, chapters: () => CH.map(c => c.id), physics: { V_FRAC, VDRIFT, RATIO } };
 })();

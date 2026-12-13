@@ -2375,3 +2375,12 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 #compute-steps-root .cs-dots { display: none; }          /* the stage bar above already shows where we are */
 #compute-steps-root .cs-desc { min-height: 0; margin-bottom: 12px; }
 #compute-steps-root .cs-ctl > .cs-next { margin-right: auto; }
+
+/* wide 2D levels (die, SM, tensor core, multiplier, gate): the drawing takes the whole stage */
+.sy-stage.is-2d.is-wide { height: 600px; }
+.sy-stage.is-2d.is-wide .sy-2d { right: 0; }
+.sy-stage.is-2d.is-wide .sy-canvas, .sy-stage.is-2d.is-wide::after { display: none; }
+@media (max-width: 860px) { .sy-stage.is-2d.is-wide { height: 420px; } }
+.s2-num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.55; color: var(--ink); background: var(--paper, #f6f5f0); border-left: 2px solid var(--signal); padding: 7px 10px; margin: 8px 0 0; }
+.s2-svg .s2-hit { cursor: pointer; }
+.s2-svg .s2-hit:hover > rect:first-child { stroke: #e30613; }

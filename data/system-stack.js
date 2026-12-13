@@ -1,6 +1,6 @@
 // System Stack — one application traced from the building down to a single transistor.
-// Each level is drawn in 3D by js/system-view.js (procedural geometry, schematic, not to scale
-// between levels). Text is kept generic: no vendor-specific layouts.
+// Each level is drawn in 3D by js/system-view.js or in 2D by js/system-2d.js / js/system-2d-compute.js
+// (schematic, not to scale between levels). Text is kept generic: no vendor-specific layouts.
 //
 //   id       route segment (#/system/<app>/<id>)
 //   scale    order of magnitude only
@@ -12,10 +12,10 @@ window.SYSTEM_STACK = {
     follow: 'From a word in a Transformer to electrons in a transistor',
     levels: [
       {
-        id: 'datacenter',
+        id: 'datacenter', short: 'Data center',
         name: 'Data center hall',
         scale: 'tens of metres',
-        lede: 'Rows of racks, a coolant loop and a power busway. Every rack here is doing the same thing: multiplying matrices for a neural network.',
+        lede: 'Rows of racks, a coolant loop and a power busway. Every rack here is doing the same thing: multiplying matrices for a neural network — at the bottom, just multiply-and-add, repeated trillions of times a second. Go down level by level to see one of them.',
         points: [
           ['Rack rows', 'Thousands of accelerators work as one machine; the network between racks matters as much as the chips.'],
           ['Coolant loop', 'Supply and return lines carry liquid to the racks; AI racks are dense enough that air alone struggles.'],
@@ -38,7 +38,7 @@ window.SYSTEM_STACK = {
         next: 'Click the highlighted compute tray.'
       },
       {
-        id: 'tray', name: 'Compute tray', scale: '1U high, rack-wide', mode: '2d', view2d: 'tray',
+        id: 'tray', short: 'Tray', name: 'Compute tray', scale: '1U high, rack-wide', mode: '2d', view2d: 'tray',
         lede: 'One 1U tray holds two Grace Blackwell Superchip boards: each has one Grace CPU and two Blackwell GPUs, linked by NVLink-C2C. Network cards and storage sit at the front; NVLink connectors, power and coolant at the back.',
         points: [
           ['2 Grace CPUs + 4 Blackwell GPUs', 'Two superchip boards, each 1 CPU + 2 GPUs.'],
@@ -49,7 +49,7 @@ window.SYSTEM_STACK = {
         next: 'Click the pulsing GPU to open its package.'
       },
       {
-        id: 'package', name: 'GPU package', scale: 'several centimetres', mode: '2d', view2d: 'package', explorer: 'cowos',
+        id: 'package', short: 'Package', name: 'GPU package', scale: 'several centimetres', mode: '2d', view2d: 'package', explorer: 'cowos',
         lede: 'Two reticle-sized compute dies and eight HBM3E stacks on a CoWoS-L interposer — an RDL interposer with silicon bridges under the die edges. Press play to watch data move through it.',
         points: [
           ['Compute dies ×2', 'Joined by a 10 TB/s die-to-die link so they act as one GPU.'],
@@ -57,11 +57,41 @@ window.SYSTEM_STACK = {
           ['Silicon bridges', 'Carry the densest connections: die-to-die and die-to-HBM.'],
           ['Substrate and balls', 'Connect the package to the board.']
         ],
-        next: 'Click the dies or HBM to follow one bit inside.'
+        next: 'Click the dies or HBM to look inside a compute die.'
       },
       {
-        id: 'adventure', name: 'Electron’s adventure', build: 'package', scale: 'from millimetres down to nanometres', mode: '2d', view2d: 'adventure',
-        lede: 'Follow one bit of a model weight from an HBM cell, down a TSV, across the interposer, down the wiring of the compute die into a transistor — and the result back into memory.',
+        id: 'die', short: 'Die', name: 'GPU die', build: 'die', scale: '≈ 815 mm² (V100)', mode: '2d', view2d: 'die', wide: true,
+        lede: 'Inside a compute die: dozens of identical streaming multiprocessors (SMs) around a shared L2 cache. Shown with Volta V100, the GPU NVIDIA documented in the most detail, from the die down to the tensor core.',
+        points: [],
+        next: 'Press play, or click the red SM to open it.'
+      },
+      {
+        id: 'sm', name: 'SM', build: 'unit', scale: 'one of 80 SMs', mode: '2d', view2d: 'sm', wide: true,
+        lede: 'One streaming multiprocessor: four processing blocks, each with its scheduler, registers, ordinary cores and two tensor cores.',
+        points: [],
+        next: 'Press play, or click the red tensor core.'
+      },
+      {
+        id: 'tensorcore', short: 'Tensor core', name: 'Tensor core', build: 'unit', scale: '8 per SM', mode: '2d', view2d: 'tensorcore', wide: true,
+        lede: 'A tensor core multiplies two 4×4 matrices and adds a third — 64 multiplies and 64 adds — in one clock.',
+        points: [],
+        next: 'Press play, or click a square on the floor.'
+      },
+      {
+        id: 'multiplier', name: 'Multiplier', build: 'unit', scale: 'thousands of gates', mode: '2d', view2d: 'multiplier', wide: true,
+        lede: 'What one small cube does: a multiplier made of AND gates and adders. A 4-bit version you can play with.',
+        points: [],
+        next: 'Press play, or click the bits.'
+      },
+      {
+        id: 'gate', short: 'Gate', name: 'Logic gate', build: 'transistor', scale: '6 transistors', mode: '2d', view2d: 'gate', wide: true,
+        lede: 'One AND gate of the multiplier, built from six transistors.',
+        points: [],
+        next: 'Press play, or flip A and B.'
+      },
+      {
+        id: 'adventure', short: 'Electrons', name: 'Electron’s adventure', build: 'package', scale: 'from millimetres down to nanometres', mode: '2d', view2d: 'adventure',
+        lede: 'Now ride along with real electrons. Follow one bit of a model weight from an HBM cell, down a TSV, across the interposer, down the wiring of the compute die into a transistor — and the result back into memory.',
         points: [],
         next: 'Press play, or pick a chapter.'
       }
@@ -74,7 +104,14 @@ window.SYSTEM_STACK = {
       ['Blackwell: two reticle-limited dies, 10 TB/s NV-HBI, eight HBM3E stacks (The Register)', 'https://www.theregister.com/on-prem/2024/03/18/nvidia-turns-up-the-ai-heat-with-1200w-blackwell-gpus/1215461?td=rt-9b'],
       ['Four HBM3E stacks per die, 1024-bit interface each (Yahoo Tech)', 'https://www.yahoo.com/tech/nvidia-next-gen-ai-gpu-203759267.html'],
       ['GB100 uses CoWoS-L (bridges) rather than a monolithic silicon interposer (TechInsights)', 'https://www.techinsights.com/ja/node/59718'],
-      ['Tensor cores, D = A × B + C (Cornell Virtual Workshop, Tesla V100)', 'https://cvw.cac.cornell.edu/gpu-architecture/gpu-example-tesla-v100/tensor_cores'],
+      ['Tensor cores, D = A × B + C; 8 per SM in 4 processing blocks; 64 FMA per clock (Cornell Virtual Workshop, Tesla V100)', 'https://cvw.cac.cornell.edu/gpu-architecture/gpu-example-tesla-v100/tensor_cores'],
+      ['GV100: 6 GPCs, 84 SMs (80 in Tesla V100), 42 TPCs, eight 512-bit memory controllers; per SM 64 FP32 / 64 INT32 / 32 FP64 cores, 8 tensor cores (NVIDIA, Inside Volta)', 'https://developer.nvidia.com/blog/?p=7832'],
+      ['V100: 815 mm², 21 billion transistors; per SM 256 KB register file, 128 KB L1/shared memory (NVIDIA, OLCF Volta workshop slides)', 'https://www.olcf.ornl.gov/wp-content/uploads/2018/12/summit_workshop_Volta-Architecture.pdf'],
+      ['Volta sub-cores each feed two 4×4×4 tensor cores; 84 SMs designed for yield (Tom’s Hardware, Hot Chips 2017)', 'https://www.tomshardware.com/news/nvidia-volta-gv100-gpu-ai,35297.html'],
+      ['One tensor core = 64 FMA per clock, 1,024 FLOPs per clock per SM (AnandTech)', 'https://www.anandtech.com/show/11367'],
+      ['Tesla V100 SXM2: 125 tensor TFLOPS, 640 tensor cores (NVIDIA datasheet)', 'https://images.nvidia.com/content/technologies/volta/pdf/tesla-volta-v100-datasheet.pdf'],
+      ['CMOS gates are naturally inverting; AND and OR need a second stage (MIT 6.004)', 'https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/c2958c72ffb2e19faa54b5fc933ada27_3YjMdixww4c.pdf'],
+      ['CMOS NAND = two parallel p-types + two series n-types; AND = NAND followed by an inverter (Oxford, Digital Systems lecture 18)', 'https://spivey.oriel.ox.ac.uk/digisys-x/Lecture_18'],
       ['HBM3E: 1024-bit interface per stack (Siemens EDA blog)', 'https://blogs.sw.siemens.com/semiconductor-packaging/2026/04/24/hbm3e-hbm4-ic-design-guide/'],
       ['JEDEC HBM4: 2,048-bit interface (All About Circuits)', 'https://www.allaboutcircuits.com/news/jedec-officially-releases-hbm4-memory-standard'],
       ['DRAM precharge, charge sharing, sensing and restore (HiRA, arXiv 2209.10198)', 'https://arxiv.org/abs/2209.10198'],
