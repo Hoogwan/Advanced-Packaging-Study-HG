@@ -265,7 +265,7 @@
   const CH = [
     {
       id: 'cell', cycle: 7, beats: [[0, 'Stored: the capacitor holds a 1 — waiting to be read'], [0.2, 'The wordline opens the access transistor'], [0.3, 'Charge sharing: an electron flows in from the bitline'], [0.5, 'The bitline rises by a tiny δ — that is the signal']], sec: [[296, 346], [296, 350]], top: [[296, 112]], ref: 'package', name: 'A DRAM cell',
-      text: 'Our bit, a 1, is stored as charge on a tiny capacitor in an HBM DRAM die. When the wordline opens the access transistor, electron #1 hops in from the bitline — the cell shares its charge and the bitline voltage rises by a small δ. That disturbance, not the electron, is the message.',
+      text: 'Our bit, a 1, is stored as charge on a tiny capacitor in an HBM DRAM die. When the wordline opens the access transistor, electrons hop in from the bitline — the cell shares its charge and the bitline voltage rises by a small δ. That disturbance, not the electron, is the message.',
       draw(s) {
         R(s, 60, 360, 780, 170, '#f1f2f4', { stroke: N.steel }); T(s, 820, 520, 'silicon (DRAM die)', { anchor: 'end', size: 11, fill: K.mid });
         R(s, 300, 360, 90, 28, '#dbe7f1', { stroke: '#9fbcd3' }); R(s, 470, 360, 90, 28, '#dbe7f1', { stroke: '#9fbcd3' });
@@ -296,7 +296,7 @@
     },
     {
       id: 'sense', cycle: 6, beats: [[0, 'The tiny δ travels along the bitline to the sense amplifier'], [0.45, 'The sense amplifier latches: it amplifies δ into a full-size 1'], [0.7, 'The full 1 leaves on the data line toward the TSVs']], sec: [[296, 350], [300, 356]], top: [[300, 112]], ref: 'package', name: 'The sense amplifier',
-      text: 'The small δ travels along the bitline as a wave and reaches the sense amplifier — two cross-coupled inverters. Electron #2 is pulled through one of its n-transistors, the latch tips over, and the tiny δ becomes a full-size 1 on the data line toward the TSVs.',
+      text: 'The small δ travels along the bitline as a wave and reaches the sense amplifier — two cross-coupled inverters. Electrons are pulled through one of its n-transistors, the latch tips over, and the tiny δ becomes a full-size 1 on the data line toward the TSVs.',
       draw(s) {
         L(s, 80, 160, 500, 160, C.cu, 8); L(s, 80, 380, 500, 380, C.cu, 8);
         T(s, 80, 146, 'bitline', { size: 11, weight: 600 }); T(s, 80, 404, 'reference bitline', { size: 11, weight: 600 });
@@ -427,7 +427,7 @@
     },
     {
       id: 'gate', cycle: 6, beats: [[0, 'The signal arrives at a transistor gate'], [0.35, 'Gate charged: a channel forms and electrons flow from source to drain']], sec: [[374, 408], [380, 406]], top: [[380, 112]], ref: 'transistor', name: 'Into a transistor',
-      text: 'The signal arrives at a gate. Charging the gate pulls electrons into the channel under it — electron #6 among them — and the transistor turns on: electrons flow from source to drain. This transistor sits in a NAND gate, in an adder, in a tensor core.',
+      text: 'The signal arrives at a gate. Charging the gate pulls electrons into the channel under it and the transistor turns on: electrons flow from source to drain. This transistor sits in a NAND gate, in an adder, in a tensor core.',
       draw(s) {
         R(s, 60, 330, 780, 200, '#f1f2f4', { stroke: N.steel });
         R(s, 140, 330, 200, 60, '#dbe7f1', { stroke: '#9fbcd3' }); R(s, 560, 330, 200, 60, '#dbe7f1', { stroke: '#9fbcd3' });
@@ -492,7 +492,7 @@
     },
     {
       id: 'write', cycle: 7, beats: [[0, 'The write driver holds the bitline at VDD'], [0.15, 'The wordline opens: electrons leave the storage node'], [0.78, 'Stored: 1 — until the next refresh']], sec: [[290, 356], [296, 346]], top: [[296, 112]], ref: 'package', name: 'Written into a cell',
-      text: 'To store a 1, the write driver holds the bitline at VDD and the wordline opens: electrons are pulled out of the storage node (electron #8 leaves) until the capacitor sits at VDD. The wordline closes and the bit stays — until the next refresh.',
+      text: 'To store a 1, the write driver holds the bitline at VDD and the wordline opens: electrons are pulled out of the storage node until the capacitor sits at VDD. The wordline closes and the bit stays — until the next refresh.',
       draw(s) {
         R(s, 60, 360, 780, 170, '#f1f2f4', { stroke: N.steel });
         R(s, 300, 360, 90, 28, '#dbe7f1', { stroke: '#9fbcd3' }); R(s, 470, 360, 90, 28, '#dbe7f1', { stroke: '#9fbcd3' });
@@ -833,8 +833,8 @@
     const fw = 54, fh = 36;
     el('rect', { x: cx - fw / 2, y: cy - fh / 2, width: fw, height: fh, fill: 'none', stroke: C.red, 'stroke-width': 1.6 }, gs);
     const [ax, ay] = secXY([cx - fw / 2, cy + fh / 2]), [bx, by] = secXY([cx + fw / 2, cy + fh / 2]);
-    el('line', { x1: ax, y1: ay, x2: 8, y2: 350, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
-    el('line', { x1: bx, y1: by, x2: 892, y2: 350, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
+    el('line', { x1: ax, y1: ay, x2: 88, y2: 346, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
+    el('line', { x1: bx, y1: by, x2: 812, y2: 346, stroke: C.red, 'stroke-width': 1, opacity: 0.45 }, svg);
     const cap = el('g', {}, svg);
     el('rect', { x: 150, y: 288, width: 600, height: 34, rx: 17, fill: '#fff', stroke: C.red, 'stroke-width': 1.4 }, cap);
     T(cap, 176, 310, 'NOW ›', { size: 12, weight: 700, fill: C.red });
@@ -912,11 +912,11 @@
           refresh: () => renderInfo()
         }) || null;
       } else if (st.kind === 'adventure') {
-        svg.setAttribute('viewBox', '0 0 900 920');
+        svg.setAttribute('viewBox', '0 0 900 812');
         matDefs(svg);
         const c = CH[st.sub];
         const where = context(svg, st.sub);
-        const det = el('g', { transform: 'translate(0,350)' }, svg);
+        const det = el('g', { transform: 'translate(81,346) scale(0.82)' }, svg);   // detail drawn smaller so the whole stage fits a laptop screen
         R(det, 8, 0, 884, 564, '#fff', Object.assign({ stroke: N.line, rx: 8 }, SH));
         T(det, 24, 22, `CHAPTER ${st.sub + 1} / ${CH.length}`, { size: 10, weight: 700, fill: N.soft });
         T(det, 112, 22, c.name, { serif: true, size: 15, weight: 700 });
