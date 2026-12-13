@@ -29,6 +29,9 @@
 
   /* ------------------------------------------------------------ page */
   function appList() { return (window.SYSTEM_STACK_ORDER || Object.keys(STACK)).filter(k => STACK[k]); }
+  // applications open to visitors; the others are shown as "to be continued" until they are redone in the AI style
+  const LIVE = ['ai'];
+  const isLive = k => LIVE.indexOf(k) !== -1;
 
   function render() {
     root = document.getElementById('system-root');
@@ -41,7 +44,7 @@
         <h1 class="sy-title">From the system down to <em>one electron</em>.</h1>
         <p class="sy-lede">An application decides the whole stack. Pick one, descend from the system to a single transistor, then follow one calculation all the way down to the electrons that carry it.</p>
         <div class="sy-apps" role="tablist" aria-label="Application">
-          ${appList().map(k => `<button class="sy-app" role="tab" data-app="${k}">${esc(STACK[k].name)}</button>`).join('')}
+          ${appList().map(k => isLive(k) ? `<button class="sy-app" role="tab" data-app="${k}">${esc(STACK[k].name)}</button>` : `<span class="sy-app is-next" title="To be continued">${esc(STACK[k].name)} <small>to be continued</small></span>`).join('')}
         </div>
       </header>
 
@@ -80,7 +83,7 @@
       </section>
     `;
 
-    root.querySelectorAll('.sy-app').forEach(b => b.addEventListener('click', () => setApp(b.dataset.app)));
+    root.querySelectorAll('.sy-app[data-app]').forEach(b => b.addEventListener('click', () => setApp(b.dataset.app)));
     root.querySelector('.sy-up').addEventListener('click', () => go(level - 1));
     root.querySelector('.sy-down').addEventListener('click', () => go(level + 1));
     root.querySelector('.sy-gate').addEventListener('click', () => { gateOn = !gateOn; updateGateBtn(); });
@@ -92,7 +95,7 @@
     const app = STACK[APP];
     levels = app.levels;
     root.querySelector('.sy-kicker').textContent = `System Stack · ${app.name}`;
-    root.querySelectorAll('.sy-app').forEach(b => { const on = b.dataset.app === APP; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
+    root.querySelectorAll('.sy-app[data-app]').forEach(b => { const on = b.dataset.app === APP; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
     root.querySelector('.sy-follow-note').textContent = app.follow || '';
     root.querySelector('.sy-crumbs').innerHTML = levels.map((l, i) => `<button class="sy-crumb" data-i="${i}"><b>${i + 1}</b><span>${esc(l.short || l.name)}</span></button>`).join('');
     root.querySelectorAll('.sy-crumb').forEach(b => b.addEventListener('click', () => go(+b.dataset.i)));
@@ -101,6 +104,7 @@
   }
 
   function setApp(id, silent) {
+    if (!isLive(id)) id = LIVE[0];
     if (!STACK[id] || (id === APP && levels.length)) return;
     APP = id; level = 0;
     if (window.ComputeSteps) window.ComputeSteps.setApp(id);   // first, so the level panel finds this app's stages
@@ -689,6 +693,7 @@
   // route: #/system/<app>/<level>[/step-<n>]
   function route(appId, levelId, step) {
     if (!root) render();
+    if (appId && !isLive(appId)) appId = LIVE[0];
     if (appId && appId !== APP && STACK[appId]) setApp(appId, true);
     const i = levels.findIndex(l => l.id === levelId);
     if (i >= 0 && i !== level) {
