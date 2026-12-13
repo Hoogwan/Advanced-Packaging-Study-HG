@@ -2402,3 +2402,15 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 @media (max-width: 860px) {
   .sy-card .sy-stage, .jy-box .cs-figure { border-right: none; border-bottom: 1px solid var(--border); }
 }
+
+/* Part 01 keeps one fixed height for every level, so switching levels (for example while
+   "Play journey" runs in Part 02) never moves the page. Long level text scrolls inside its panel. */
+.sy-card { --sy-h: clamp(520px, calc(100vh - 96px), 780px); }
+.sy-card .sy-descent { height: var(--sy-h); }
+.sy-card .sy-stage, .sy-card .sy-stage.is-2d, .sy-card .sy-stage.is-2d.is-wide, .sy-card .sy-stage.is-2d.is-adv { height: 100%; }
+.sy-card .sy-info { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+@media (max-width: 860px) {
+  .sy-card .sy-descent { height: auto; grid-template-rows: 420px 320px; }
+  .sy-card .sy-stage, .sy-card .sy-stage.is-2d, .sy-card .sy-stage.is-2d.is-wide, .sy-card .sy-stage.is-2d.is-adv { height: 420px; }
+  .sy-card .sy-info { height: 320px; }
+}
