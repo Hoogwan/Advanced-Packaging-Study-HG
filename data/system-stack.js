@@ -98,6 +98,7 @@ window.SYSTEM_STACK = {
     ],
     sources: [
       ['Vaswani et al., “Attention Is All You Need” (2017)', 'https://arxiv.org/abs/1706.03762'],
+      ['Branch Education (YouTube channel) — the data-center-to-transistor zoom and the multiplier / tensor-core story that inspired this page', 'https://www.youtube.com/channel/UCdp4_l1vPmpN-gDbUwhaRUQ'],
       ['GB200 compute tray: 2 Grace CPUs + 4 Blackwell GPUs, cold plates, NVLink at the rear (NVIDIA DGX GB200 user guide)', 'https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html'],
       ['Tray networking and storage at the front (NVIDIA DGX SuperPOD GB200 reference)', 'https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/dgx-superpod-components.html'],
       ['Grace uses LPDDR5X memory (NVIDIA)', 'https://www.nvidia.com/en-gb/data-center/grace-cpu-superchip/'],
