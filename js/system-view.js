@@ -364,10 +364,10 @@
 
   /* ------------------------------------------------------------ geometry helpers */
   // light "drawing" palette for the AI data center and rack (matches the 2D levels)
-  const P = { floor: 0xf3f1ea, rack: 0xeceef0, door: 0xdfe3e7, dark: 0x6b7480, cdu: 0xf6f5f0, bus: 0xd8c690, post: 0x8d96a0, power: 0xf1ede3, powerF: 0xe6dfcc };
+  const P = { floor: 0xeceae4, rack: 0x4f5d6e, door: 0x6c7d91, dark: 0xd6dde5, cdu: 0x9fb8c6, bus: 0xc9a227, post: 0x2b323b, power: 0xc9b98a, powerF: 0xb3a46f, comp: 0x6f8fb0, compF: 0x5b7a99, sw: 0x2f5a6b, swF: 0x24485a };
   // thin dark outlines on every box, so light shapes read like a technical drawing
   function outlineAll(g) {
-    const lm = new THREE.LineBasicMaterial({ color: 0x5d6670, transparent: true, opacity: 0.55 });
+    const lm = new THREE.LineBasicMaterial({ color: 0x1d2228, transparent: true, opacity: 0.35 });
     g.traverse(o => {
       if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && !o.children.some(c => c.isLineSegments)) {
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), lm); e.raycast = () => {}; o.add(e);
@@ -462,11 +462,11 @@
       const hoseY = [];
       plan.forEach(kind => {
         const h = kind === 'c' ? 0.38 : kind === 's' ? 0.3 : 0.3;
-        const col = kind === 'c' ? P.rack : kind === 's' ? P.door : P.power;
+        const col = kind === 'c' ? P.comp : kind === 's' ? P.sw : P.power;
         let z = 0;
         if (kind === 'c') { ci++; if (ci === 6) z = 1.25; }
         const m = box(g, W - 0.2, h, D - 0.3, col, 0, y + h / 2, z);
-        box(g, W - 0.24, h - 0.08, 0.03, kind === 'power' ? P.powerF : P.door, 0, y + h / 2, z + (D - 0.3) / 2 + 0.01);
+        box(g, W - 0.24, h - 0.08, 0.03, kind === 'power' ? P.powerF : kind === 's' ? P.swF : P.compF, 0, y + h / 2, z + (D - 0.3) / 2 + 0.01);
         if (kind === 's') for (let p = 0; p < 8; p++) box(g, 0.12, 0.08, 0.02, P.dark, -0.8 + p * 0.23, y + h / 2, (D - 0.3) / 2 + 0.03);
         if (kind === 'c') { hoseY.push(y + h / 2); if (!firstCompute) firstCompute = m; }
         if (kind === 's' && !firstSwitch) firstSwitch = m;
