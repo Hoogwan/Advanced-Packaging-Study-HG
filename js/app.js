@@ -366,6 +366,11 @@ function escapeAttr(s) { return escapeHtml(s); }
 
 // ============ CONTROLS BINDING ============
 function bindControls() {
+  const td = document.getElementById('to-details');
+  if (td) td.addEventListener('click', () => {
+    const v = document.getElementById('view-explorer'), below = v && v.querySelector('.explorer-below');
+    if (below) v.scrollTo({ top: v.scrollTop + below.getBoundingClientRect().top - v.getBoundingClientRect().top - 8, behavior: 'smooth' });
+  });
   const lt = document.getElementById('labels-toggle');
   if (lt) lt.addEventListener('click', () => {
     const on = lt.getAttribute('aria-pressed') !== 'true';

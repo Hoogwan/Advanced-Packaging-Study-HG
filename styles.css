@@ -2494,3 +2494,10 @@ main { grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 560px); }
 /* no 3D reference window on the 2D levels: the drawing takes the whole stage */
 .sy-card .sy-stage.is-2d .sy-2d { right: 0; }
 .sy-card .sy-stage.is-2d .sy-canvas, .sy-card .sy-stage.is-2d::after { display: none; }
+
+/* leave a peek of the text below the model, plus a button that scrolls down to it */
+#view-explorer .viewer { height: calc((100vh - 172px) * 0.85); min-height: 380px; }
+.to-details { margin-left: auto; font-family: var(--sans); font-size: 12.5px; font-weight: 600; background: var(--signal); border: 1px solid var(--signal); color: #fff; border-radius: 999px; padding: 7px 16px; cursor: pointer; white-space: nowrap; }
+.to-details:hover { filter: brightness(0.92); }
+#view-explorer .viewer-bar .to-details + .labels-toggle { margin-left: 0; }
+@media (max-width: 860px) { #view-explorer .viewer { height: 56vh; } .to-details { margin-left: 0; } }
