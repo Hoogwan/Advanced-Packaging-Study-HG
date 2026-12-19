@@ -937,7 +937,7 @@
     st.raf = requestAnimationFrame(loop);
     const v = document.getElementById('view-system');
     if (!v || !v.classList.contains('active') || document.hidden) return;
-    const t = Math.max(0, (now - st.t0) / 1000);
+    const t = Math.max(0, (now - st.t0) / 1000) * SPEED;   // drawings and step changes run 1.4× faster
     if (st.tick) st.tick(t);
     const dur = EXT[st.kind] ? (EXT[st.kind].dur || 7) : st.kind === 'package' ? 4.5 : 9;
     if (st.bar) st.bar.style.width = st.playing ? Math.min(100, t / dur * 100).toFixed(1) + '%' : '0%';
@@ -946,6 +946,7 @@
   const count = () => EXT[st.kind] ? EXT[st.kind].steps.length : st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
   // extra 2D views (die, SM, tensor core, multiplier, gate) registered by js/system-2d-compute.js
   const EXT = {};
+  const SPEED = 1.4;
   function register(kind, view) { EXT[kind] = view; }
 
   function setSub(i, auto, quiet) {
