@@ -937,16 +937,17 @@
     st.raf = requestAnimationFrame(loop);
     const v = document.getElementById('view-system');
     if (!v || !v.classList.contains('active') || document.hidden) return;
-    const t = Math.max(0, (now - st.t0) / 1000) * SPEED;   // drawings and step changes run SPEED× faster
-    if (st.tick) st.tick(t);
+    // every step lasts STEP_SEC real seconds; each drawing's own timeline (dur) is played faster to fit
     const dur = EXT[st.kind] ? (EXT[st.kind].dur || 7) : st.kind === 'package' ? 4.5 : 9;
+    const t = Math.max(0, (now - st.t0) / 1000) * (dur / STEP_SEC);
+    if (st.tick) st.tick(t);
     if (st.bar) st.bar.style.width = st.playing ? Math.min(100, t / dur * 100).toFixed(1) + '%' : '0%';
     if (st.playing && !st.busy && st.kind !== 'tray' && t > dur) setSub((st.sub + 1) % count(), true);
   }
   const count = () => EXT[st.kind] ? EXT[st.kind].steps.length : st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
   // extra 2D views (die, SM, tensor core, multiplier, gate) registered by js/system-2d-compute.js
   const EXT = {};
-  const SPEED = 2;
+  const STEP_SEC = 3;   // seconds per step, the same on every level
   function register(kind, view) { EXT[kind] = view; }
 
   function setSub(i, auto, quiet) {
