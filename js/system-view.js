@@ -67,6 +67,7 @@
             <div class="sy-fade"></div>
           </div>
           <aside class="sy-info"></aside>
+          <aside class="sy-steps" aria-label="Steps of this level"></aside>
         </div>
         </div>
       </section>
@@ -143,7 +144,10 @@
         ${L.explorer ? `<a class="sy-act" href="#/explorer/${esc(L.explorer)}" data-pkg="${esc(L.explorer)}">Open the package in the 3D Explorer →</a>` : ''}
       </div>`;
     root.querySelectorAll('.sy-to-step').forEach(b => b.addEventListener('click', () => toStep(+b.dataset.step)));
-    if (L.mode === '2d' && window.System2D) window.System2D.attachInfo(root.querySelector('.sy-2d-info'));
+    const stepsBox = root.querySelector('.sy-steps');
+    stepsBox.innerHTML = '';
+    root.querySelector('.sy-descent').classList.toggle('has-steps', L.mode === '2d');
+    if (L.mode === '2d' && window.System2D) window.System2D.attachInfo(root.querySelector('.sy-2d-info'), stepsBox);
     root.querySelectorAll('.sy-info [data-pkg]').forEach(a => a.addEventListener('click', e => {
       e.preventDefault(); if (window.AppNav) window.AppNav.goToPackage(a.dataset.pkg);
     }));

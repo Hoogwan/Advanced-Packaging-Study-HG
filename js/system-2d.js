@@ -940,6 +940,7 @@
     const t = Math.max(0, (now - st.t0) / 1000);
     if (st.tick) st.tick(t);
     const dur = EXT[st.kind] ? (EXT[st.kind].dur || 7) : st.kind === 'package' ? 4.5 : 9;
+    if (st.bar) st.bar.style.width = st.playing ? Math.min(100, t / dur * 100).toFixed(1) + '%' : '0%';
     if (st.playing && !st.busy && st.kind !== 'tray' && t > dur) setSub((st.sub + 1) % count(), true);
   }
   const count = () => EXT[st.kind] ? EXT[st.kind].steps.length : st.kind === 'tray' ? 2 : st.kind === 'package' ? FLOW.length : CH.length;
@@ -964,29 +965,38 @@
   function setPlaying(on) { if (st && st.kind !== 'tray') { st.playing = on; st.t0 = performance.now(); renderInfo(); } }
 
   // the panel under the level text: tabs / steps / chapters
-  function attachInfo(box) { if (!st) return; st.info = box; renderInfo(); }
+  function attachInfo(box, stepsBox) { if (!st) return; st.info = box; st.steps = stepsBox || null; renderInfo(); }
   function renderInfo() {
     const box = st && st.info;
     if (!box || !box.isConnected) return;
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    if (st.kind === 'tray') {
-      box.innerHTML = `<div class="s2-tabs">${['Top view', 'Front view'].map((n, i) => `<button class="s2-tab${i === st.sub ? ' is-on' : ''}" data-i="${i}">${n}</button>`).join('')}</div>
-        <p class="s2-note">Arrangement simplified from NVIDIA’s published tray description; exact placement differs.</p>`;
-    } else {
-      const ext = EXT[st.kind];
-      const list = ext ? ext.steps : st.kind === 'package' ? FLOW : CH;
-      const cur = list[st.sub];
-      box.innerHTML = `
-        <div class="s2-head"><b>${ext ? ext.head : st.kind === 'package' ? 'Data flow' : 'Electron’s adventure'}</b> · ${st.sub + 1} / ${list.length}
-          <button class="s2-play">${st.playing ? 'Pause' : 'Play'}</button></div>
-        <ol class="s2-steps">${list.map((c, i) => `<li><button class="s2-step${i === st.sub ? ' is-on' : ''}${i < st.sub ? ' is-past' : ''}" data-i="${i}">${esc(c.name)}</button></li>`).join('')}</ol>
+    const ext = EXT[st.kind];
+    const tray = st.kind === 'tray';
+    const list = tray ? [{ name: 'Top view', text: '' }, { name: 'Front view', text: '' }] : ext ? ext.steps : st.kind === 'package' ? FLOW : CH;
+    const cur = list[st.sub];
+    const head = tray ? 'Views' : ext ? ext.head : st.kind === 'package' ? 'Data flow' : 'Electron’s adventure';
+    // the step list: its own column (right), vertical, joined by arrows
+    const sb = st.steps && st.steps.isConnected ? st.steps : null;
+    const stepsHtml = `
+      <div class="s2-col-head"><b>${esc(head)}</b><span>${st.sub + 1} / ${list.length}</span></div>
+      ${tray ? '' : `<button class="s2-play">${st.playing ? 'Pause' : 'Play'}</button>`}
+      <ol class="s2-vsteps${list.length > 6 ? ' is-dense' : ''}">${list.map((c, i) => `<li class="${i === st.sub ? 'is-on' : i < st.sub ? 'is-past' : ''}"><button class="s2-step${i === st.sub ? ' is-on' : ''}" data-i="${i}"><span class="s2-n">${i < st.sub ? '✓' : i + 1}</span><span class="s2-name">${esc(c.name)}</span>${i === st.sub && !tray ? '<span class="s2-bar"><i></i></span>' : ''}</button></li>`).join('')}</ol>`;
+    if (sb) sb.innerHTML = stepsHtml;
+    box.innerHTML = tray
+      ? `${sb ? '' : stepsHtml}<p class="s2-note">Arrangement simplified from NVIDIA’s published tray description; exact placement differs.</p>`
+      : `${sb ? '' : stepsHtml}
+        <p class="s2-cur"><span>${st.sub + 1}</span>${esc(cur.name)}</p>
         <p class="s2-text">${esc(cur.text)}</p>
         ${cur.num ? `<p class="s2-num">${esc(cur.num)}</p>` : ''}
         ${ext && ext.note ? `<p class="s2-note">${esc(ext.note)}</p>` : ''}
         ${st.kind === 'adventure' ? '<p class="s2-note">Each glowing dot is an electron. No single electron makes the whole trip: each one moves a tiny distance and nudges the next, while the bit itself travels as a wave in the dielectric. Materials are drawn with the usual cross-section conventions (hatched silicon, oxide, copper).</p>' : ''}`;
-      box.querySelector('.s2-play').addEventListener('click', () => { st.playing = !st.playing; st.t0 = performance.now(); renderInfo(); });
-    }
-    box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => setSub(+b.dataset.i)));
+    const scope = sb ? [sb, box] : [box];
+    scope.forEach(r => {
+      const pb = r.querySelector('.s2-play');
+      if (pb) pb.addEventListener('click', () => { st.playing = !st.playing; st.t0 = performance.now(); renderInfo(); });
+      r.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => setSub(+b.dataset.i)));
+    });
+    st.bar = (sb || box).querySelector('.s2-bar i');
   }
 
   window.System2D = { mount, unmount, attachInfo, select, setPlaying, register, current: () => st ? { kind: st.kind, sub: st.sub, playing: st.playing } : null, chapters: () => CH.map(c => c.id), physics: { V_FRAC, VDRIFT, RATIO } };

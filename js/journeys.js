@@ -51,7 +51,7 @@
 
   function renderPath() {
     if (!J) return;
-    root.querySelector('.jy-intro').innerHTML = `<b>Input:</b> ${esc(J.input)} <span>→</span> <b>Output:</b> ${esc(J.output)}${J.stages.some(x => x.sys) ? '<em class="jy-linked">↕ linked with the system view above</em>' : ''}`;
+    root.querySelector('.jy-intro').innerHTML = `<b>Input:</b> ${esc(J.input)} <span>→</span> <b>Output:</b> ${esc(J.output)}`;
     const path = root.querySelector('.jy-path');
     path.innerHTML = J.stages.map((st, i) => `
       ${i ? '<span class="jy-arrow" aria-hidden="true">›</span>' : ''}
@@ -148,7 +148,11 @@
   /* ---------- link with the system view (Part 01) ---------- */
   let linking = false;
   let wantLevel = null;   // level the journey asked the system view to go to (cleared on arrival)
+  // Part 01 and Part 02 play independently: nothing here moves the system view, and the system view
+  // never moves the journey. (Set LINKED = true to bring the two-way link back.)
+  const LINKED = false;
   function link() {
+    if (!LINKED) return;
     const st = J && J.stages[si];
     if (!st || !st.sys || !window.SystemView || window.SystemView.app() !== app) return;
     linking = true;
@@ -159,11 +163,13 @@
   }
   // while the journey plays, a stage with several system steps advances when the system view does
   function drivenBySystem() {
+    if (!LINKED) return false;
     const st = J && J.stages[si], cur = window.System2D && window.System2D.current();
     return !!(st && st.sys && st.sys.subs && cur && cur.playing && window.SystemView && window.SystemView.levelId() === st.sys.level);
   }
   window.SystemSync = {
     onSub(kind, sub, auto) {
+      if (!LINKED) return;
       if (linking || !J || !window.SystemView || window.SystemView.app() !== app) return;
       const lv = window.SystemView.levelId();
       if (wantLevel) { if (wantLevel !== lv) return; wantLevel = null; }
